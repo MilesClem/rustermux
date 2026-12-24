@@ -203,6 +203,78 @@ fn run_maintainer_script(
     Ok(())
 }
 
+/// Remove one package: run `prerm remove`, delete its files, run
+/// `postrm remove` and update the status database.
+pub fn remove_package(name: &str, prefix: &Path, purge: bool) -> Result<(), InstallError> {
+    use crate::db::Database;
+
+    let status_path = prefix.join("var/lib/dpkg/status");
+    let db = Database::load(&status_path).map_err(|e| InstallError(e.to_string()))?;
+    let package = db
+        .package(name)
+        .ok_or_else(|| InstallError(format!("未安装 {name}")))?;
+    let version = package.version.upstream.clone();
+
+    run_maintainer_script(prefix, "prerm", name, &version, "remove", None)?;
+
+    // Delete every file recorded in the .list, then the metadata itself.
+    let info = prefix.join("var/lib/dpkg/info");
+    let list_path = info.join(format!("{name}.list"));
+    if let Ok(list) = fs::read_to_string(&list_path) {
+        for line in list.lines().filter(|l| !l.is_empty()) {
+            let path = prefix.join(line);
+            let _ = fs::remove_file(&path);
+        }
+    }
+
+    run_maintainer_script(
+        prefix,
+        "postrm",
+        name,
+        &version,
+        if purge { "purge" } else { "remove" },
+        None,
+    )?;
+
+    // Drop the database metadata.
+    for suffix in [
+        ".list",
+        ".preinst",
+        ".postinst",
+        ".prerm",
+        ".postrm",
+        ".conffiles",
+        ".md5sums",
+    ] {
+        let _ = fs::remove_file(info.join(format!("{name}{suffix}")));
+    }
+
+    // Update the status document.
+    let existing = fs::read_to_string(&status_path).unwrap_or_default();
+    let mut paragraphs: Vec<String> = crate::deb822::parse(&existing)
+        .into_iter()
+        .map(|p| p.render())
+        .collect();
+    if purge {
+        paragraphs.retain(|p| !p.lines().any(|l| l == format!("Package: {name}")));
+    } else if let Some(index) = paragraphs
+        .iter()
+        .position(|p| p.lines().any(|l| l == format!("Package: {name}")))
+    {
+        paragraphs[index] = record_to_status(
+            &PackageRecord::from_paragraph(
+                crate::deb822::parse(&existing)
+                    .into_iter()
+                    .find(|p| p.field("Package") == Some(name))
+                    .unwrap(),
+            ),
+            "deinstall ok config-files",
+        );
+    }
+    fs::write(&status_path, paragraphs.join("\n\n")).map_err(|e| InstallError(e.to_string()))?;
+    Ok(())
+}
+
 fn publish(staging: &Path, prefix: &Path) -> Result<(), InstallError> {
     if prefix.exists() {
         let backup = prefix.with_extension("usr-old");

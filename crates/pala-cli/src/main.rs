@@ -254,6 +254,86 @@ fn usage() {
     );
 }
 
+fn cmd_remove(prefix: &std::path::Path, packages: &[String]) -> i32 {
+    let index = load_index(prefix);
+    let db = Database::load(&status_path(prefix)).unwrap_or_default();
+    let solver = Solver::new(&index, db);
+    let mut transaction = Transaction::default();
+    for package in packages {
+        match solver.resolve_remove(package) {
+            Ok(mut resolved) => transaction.remove.append(&mut resolved.remove),
+            Err(error) => {
+                eprintln!("{RED}{error}{RESET}");
+                return 1;
+            }
+        }
+    }
+    print_transaction(&transaction);
+    if transaction.remove.is_empty() || !confirm() {
+        return 0;
+    }
+    for name in &transaction.remove {
+        match pala::transaction::remove_package(name, prefix, false) {
+            Ok(()) => println!("{GREEN}已移除 {name}{RESET}"),
+            Err(error) => {
+                eprintln!("{RED}{error}{RESET}");
+                return 1;
+            }
+        }
+    }
+    0
+}
+
+fn cmd_upgrade(prefix: &std::path::Path) -> i32 {
+    let index = load_index(prefix);
+    if index.is_empty() {
+        eprintln!("{YELLOW}索引为空，先运行 `pala update`{RESET}");
+        return 1;
+    }
+    let db = Database::load(&status_path(prefix)).unwrap_or_default();
+    let solver = Solver::new(&index, db);
+    let transaction = match solver.resolve_upgrade() {
+        Ok(tx) => tx,
+        Err(error) => {
+            eprintln!("{RED}{error}{RESET}");
+            return 1;
+        }
+    };
+    print_transaction(&transaction);
+    if transaction.install.is_empty() || !confirm() {
+        return 0;
+    }
+    let base_url = load_sources(prefix)
+        .into_iter()
+        .find(|s| s.kind == repo::SourceKind::Deb)
+        .map(|s| s.url)
+        .unwrap_or_default();
+    match pala::transaction::install_transaction(&transaction, &index, &base_url, prefix) {
+        Ok(()) => {
+            println!("{GREEN}升级完成{RESET}");
+            0
+        }
+        Err(error) => {
+            eprintln!("{RED}{error}{RESET}");
+            1
+        }
+    }
+}
+
+fn cmd_clean(prefix: &std::path::Path) -> i32 {
+    let cache = prefix.join("var/lib/pala");
+    match std::fs::remove_dir_all(&cache) {
+        Ok(()) => {
+            println!("{GREEN}缓存已清理{RESET}");
+            0
+        }
+        Err(error) => {
+            eprintln!("{RED}{error}{RESET}");
+            1
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let command = args.get(1).map(String::as_str);
@@ -264,10 +344,9 @@ fn main() {
         Some("show") => cmd_show(&prefix, args.get(2).map(String::as_str).unwrap_or("")),
         Some("list") => cmd_list(&prefix),
         Some("install") | Some("i") => cmd_install(&prefix, &args[2..]),
-        Some("remove") | Some("upgrade") => {
-            eprintln!("{YELLOW}`{}` 尚未实现{RESET}", command.unwrap_or(""));
-            1
-        }
+        Some("remove") => cmd_remove(&prefix, &args[2..]),
+        Some("upgrade") => cmd_upgrade(&prefix),
+        Some("clean") => cmd_clean(&prefix),
         _ => {
             usage();
             0

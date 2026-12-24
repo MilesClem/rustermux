@@ -63,12 +63,12 @@ remove them. Status: Done / Partial / Todo.
 | `pala search` | `apt-cache search` | Done | name/description substring |
 | `pala show` | `apt-cache show` | Done | |
 | `pala install` | `apt install` | Partial | resolves, downloads, unpacks, publishes and writes status + info lists; no maintainer scripts yet |
-| `pala remove` / `purge` | `apt remove`/`purge` | Todo | |
-| `pala upgrade` | `apt upgrade` | Todo | |
+| `pala remove` / `purge` | `apt remove`/`purge` | Partial | remove runs prerm/postrm, deletes files, marks `config-files` |
+| `pala upgrade` | `apt upgrade` | Done | resolves outdated packages and reinstalls |
 | `pala full-upgrade` | `apt full-upgrade` | Todo | |
 | `pala list` | `apt list` | Partial | lists installed packages from the status db |
 | `pala autoremove` | `apt autoremove` | Todo | |
-| `pala clean` / `autoclean` | `apt clean`/`autoclean` | Todo | |
+| `pala clean` / `autoclean` | `apt clean`/`autoclean` | Partial | `clean` removes the index cache |
 
 ## Cut-over gate
 
