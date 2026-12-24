@@ -35,11 +35,14 @@ PT_GNU_RELRO = 0x6474E552
 PF_X = 1
 MIN_LOAD_ALIGNMENT = 16384
 API_EXECUTABLE = "libtermux-api-client.so"
+# PIE executables shipped under a .so name so Android installs them.
+PIE_EXECUTABLES = {API_EXECUTABLE, "libpala.so"}
 EXPECTED_LIBRARIES = {
     "librustermux.so",
     "libtermux.so",
     API_EXECUTABLE,
     "libtermux-bootstrap.so",
+    "libpala.so",
 }
 JNI_EXPORTS = {
     "librustermux.so": {
@@ -481,7 +484,7 @@ def verify_apk(apk_path, bootstrap_path, build_tools, allow_debug_signature=Fals
             library = parts[2]
             libraries.add(library)
             binary = apk.read(entry)
-            verify_elf(entry.filename, binary, native_api=NATIVE_API, executable=library == API_EXECUTABLE)
+            verify_elf(entry.filename, binary, native_api=NATIVE_API, executable=library in PIE_EXECUTABLES)
             if library in JNI_EXPORTS:
                 verify_jni_exports(entry.filename, binary, JNI_EXPORTS[library])
             if library == "libtermux-bootstrap.so" and binary.count(bootstrap) != 1:

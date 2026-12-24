@@ -60,6 +60,7 @@ public final class TermuxApiCommands {
             installAssets(context, "bin", bin);
             installScript(context, "shell/termux-reload-settings", new File(bin, "termux-reload-settings"));
             installLauncher(nativeClient, launcher);
+            installPala(new File(context.getApplicationInfo().nativeLibraryDir, "libpala.so"), new File(bin, "pala"));
             try (InputStream fingerprints = context.getAssets().open(ASSET_PATH + "/retired-wrappers.sha256")) {
                 removeRetiredWrappers(root.toPath(), fingerprints);
             }
@@ -142,6 +143,27 @@ public final class TermuxApiCommands {
             if (!temporary.delete()) throw new IOException("Could not replace " + temporary);
             Os.symlink(client.getAbsolutePath(), temporary.getAbsolutePath());
             Os.rename(temporary.getAbsolutePath(), launcher.getAbsolutePath());
+        } finally {
+            temporary.delete();
+        }
+    }
+
+    private static void installPala(File client, File destination) throws IOException, ErrnoException {
+        if (!client.canExecute()) {
+            throw new IOException("APK pala executable is missing or inaccessible: " + client);
+        }
+        File temporary = File.createTempFile("pala", ".tmp", destination.getParentFile());
+        try {
+            if (!temporary.delete()) throw new IOException("Could not replace " + temporary);
+            try (FileInputStream input = new FileInputStream(client);
+                 FileOutputStream output = new FileOutputStream(temporary)) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                output.getFD().sync();
+            }
+            Os.chmod(temporary.getAbsolutePath(), 0700);
+            Os.rename(temporary.getAbsolutePath(), destination.getAbsolutePath());
         } finally {
             temporary.delete();
         }

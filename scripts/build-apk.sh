@@ -70,6 +70,21 @@ esac
 
 target_dir="$(cargo metadata --locked --format-version 1 --no-deps | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
 
+# Build the pala package manager and stage it as a native library so the APK
+# installs it next to the API client; TermuxApiCommands publishes it to
+# $PREFIX/bin/pala. Match the production native API 34.
+if [ "$profile" = release ]; then
+    # touch forces a relink so the ANDROID_API=34 .note.android lands even when
+    # only the environment changed.
+    touch crates/pala-cli/src/main.rs
+    ANDROID_API=34 cargo build -p pala-cli --target aarch64-linux-android --release --locked
+else
+    touch crates/pala-cli/src/main.rs
+    ANDROID_API=34 cargo build -p pala-cli --target aarch64-linux-android --locked
+fi
+mkdir -p app/native-libs/arm64-v8a
+cp "$target_dir/aarch64-linux-android/$profile/pala" app/native-libs/arm64-v8a/libpala.so
+
 signing_vars=(RUSTERMUX_KEYSTORE RUSTERMUX_KEYSTORE_PASSWORD RUSTERMUX_KEY_ALIAS RUSTERMUX_KEY_PASSWORD)
 if [ "$profile" = release ]; then
     supplied=()
