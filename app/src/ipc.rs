@@ -36,7 +36,7 @@ fn errno(error: io::Error) -> i32 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_termux_shared_termux_shell_am_TermuxAmSocketServer_nativeStart(
+pub extern "system" fn Java_dev_milesarch_rustermux_shared_termux_shell_am_TermuxAmSocketServer_nativeStart(
     mut env: JNIEnv<'_>,
     _class: JClass<'_>,
     files_root: JByteArray<'_>,
@@ -100,7 +100,7 @@ pub extern "system" fn Java_com_termux_shared_termux_shell_am_TermuxAmSocketServ
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_termux_shared_termux_shell_am_TermuxAmSocketServer_nativeStatus(
+pub extern "system" fn Java_dev_milesarch_rustermux_shared_termux_shell_am_TermuxAmSocketServer_nativeStatus(
     _env: JNIEnv<'_>,
     _class: JClass<'_>,
 ) -> i32 {
@@ -116,7 +116,7 @@ pub extern "system" fn Java_com_termux_shared_termux_shell_am_TermuxAmSocketServ
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_termux_shared_termux_shell_am_TermuxAmSocketServer_nativeStop(
+pub extern "system" fn Java_dev_milesarch_rustermux_shared_termux_shell_am_TermuxAmSocketServer_nativeStop(
     _env: JNIEnv<'_>,
     _class: JClass<'_>,
 ) -> i32 {

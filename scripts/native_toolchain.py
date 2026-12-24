@@ -9,7 +9,7 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID = "http://schemas.android.com/apk/res/android"
-PACKAGE = "com.termux"
+PACKAGE = "dev.milesarch.rustermux"
 # Production invariants: the package-managed userland runs on Android 14+ and
 # keeps the target-28 legacy storage and execution behaviour.
 REQUIRED = {"min_sdk": 34, "target_sdk": 28, "native_api": 34, "abi": "arm64-v8a"}
@@ -28,6 +28,8 @@ def android_toolchain():
         raise SystemExit("Android SDK pins must not exceed compile_sdk")
     if pins["ndk_compat_sdk"] > pins["compile_sdk"]:
         raise SystemExit("ndk_compat_sdk must not exceed compile_sdk")
+    if not pins["platform"].startswith(f"android-{pins['compile_sdk']}"):
+        raise SystemExit("platform pin must name the compile SDK platform")
 
     with (ROOT / "app" / "Cargo.toml").open("rb") as app_file:
         package = tomllib.load(app_file)["package"]

@@ -28,9 +28,9 @@
 #include <unistd.h>
 
 #ifndef PREFIX
-#define PREFIX "/data/data/com.termux/files/usr"
+#define PREFIX "/data/data/dev.milesarch.rustermux/files/usr"
 #endif
-#define API_RECEIVER "com.termux/com.termux.api.TermuxApiReceiver"
+#define API_RECEIVER "dev.milesarch.rustermux/dev.milesarch.rustermux.api.TermuxApiReceiver"
 #define API_VERSION "0.60.0"
 #define DEFAULT_TIMEOUT_SECONDS 120
 #define SOCKET_NAME_SIZE 48

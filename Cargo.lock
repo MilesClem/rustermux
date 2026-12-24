@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "rustermux"
-version = "0.118.0"
+version = "0.1.0-alpha"
 dependencies = [
  "config-core",
  "ipc-core",

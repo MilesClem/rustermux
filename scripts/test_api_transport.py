@@ -43,7 +43,7 @@ with endpoint('status') as stream:
 
 
 IPC_PROBE = r"""
-package com.termux.shared.termux.shell.am;
+package dev.milesarch.rustermux.shared.termux.shell.am;
 
 import java.io.ByteArrayOutputStream;
 import java.net.StandardProtocolFamily;
@@ -158,7 +158,7 @@ public final class TermuxAmSocketServer {
 
 
 PTY_PROBE = r"""
-package com.termux.process;
+package dev.milesarch.rustermux.process;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -359,7 +359,7 @@ class TransportTest(unittest.TestCase):
                            check=True, timeout=180)
             library = target / "release/librustermux.so"
         self.assertTrue(library.is_file(), f"Missing host Rust JNI library: {library}")
-        self.run_java_probe("com.termux.shared.termux.shell.am.TermuxAmSocketServer",
+        self.run_java_probe("dev.milesarch.rustermux.shared.termux.shell.am.TermuxAmSocketServer",
                             IPC_PROBE, library, self.directory.name, str(os.getuid()))
 
     def test_pty_jni_spawn_and_reap_contract(self):
@@ -370,7 +370,7 @@ class TransportTest(unittest.TestCase):
         subprocess.run([os.getenv("CC", "cc"), "-std=c11", "-Wall", "-Wextra", "-Werror",
                         "-fPIC", "-shared", "-I", str(include), "-I", str(include / "linux"),
                         str(source), "-o", str(library)], check=True)
-        self.run_java_probe("com.termux.process.JNI", PTY_PROBE, library, str(directory / "am.sock"))
+        self.run_java_probe("dev.milesarch.rustermux.process.JNI", PTY_PROBE, library, str(directory / "am.sock"))
 
 
 if __name__ == "__main__":

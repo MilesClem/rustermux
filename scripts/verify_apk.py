@@ -16,7 +16,7 @@ from zipfile import BadZipFile, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 TOOLCHAIN = tomllib.loads((ROOT / "android" / "toolchain.toml").read_text())
 ABI = TOOLCHAIN["abi"]
-PACKAGE = "com.termux"
+PACKAGE = "dev.milesarch.rustermux"
 COMPILE_SDK = TOOLCHAIN["compile_sdk"]
 MIN_SDK = TOOLCHAIN["min_sdk"]
 TARGET_SDK = TOOLCHAIN["target_sdk"]
@@ -43,17 +43,17 @@ EXPECTED_LIBRARIES = {
 }
 JNI_EXPORTS = {
     "librustermux.so": {
-        "Java_com_termux_shared_termux_settings_config_NativeConfig_invoke",
-        "Java_com_termux_shared_termux_shell_am_TermuxAmSocketServer_nativeStart",
-        "Java_com_termux_shared_termux_shell_am_TermuxAmSocketServer_nativeStatus",
-        "Java_com_termux_shared_termux_shell_am_TermuxAmSocketServer_nativeStop",
+        "Java_dev_milesarch_rustermux_shared_termux_settings_config_NativeConfig_invoke",
+        "Java_dev_milesarch_rustermux_shared_termux_shell_am_TermuxAmSocketServer_nativeStart",
+        "Java_dev_milesarch_rustermux_shared_termux_shell_am_TermuxAmSocketServer_nativeStatus",
+        "Java_dev_milesarch_rustermux_shared_termux_shell_am_TermuxAmSocketServer_nativeStop",
     },
     "libtermux.so": {
-        "Java_com_termux_process_JNI_" + name for name in (
+        "Java_dev_milesarch_rustermux_process_JNI_" + name for name in (
             "spawn", "spawnWithoutTerminal", "closeMaster", "setPtyWindowSize", "observeExit", "reap", "signal",
         )
     },
-    "libtermux-bootstrap.so": {"Java_com_termux_app_TermuxInstaller_getZip"},
+    "libtermux-bootstrap.so": {"Java_dev_milesarch_rustermux_app_TermuxInstaller_getZip"},
 }
 API_WRAPPERS = {
     f"termux-{command}" for command in (
@@ -63,23 +63,23 @@ API_WRAPPERS = {
         "saf-managedir", "saf-mkdir", "saf-read", "saf-rm", "saf-stat", "saf-write",
     )
 }
-DOCUMENT_PROVIDER = "com.termux.filepicker.TermuxDocumentsProvider"
+DOCUMENT_PROVIDER = "dev.milesarch.rustermux.filepicker.TermuxDocumentsProvider"
 EXPECTED_COMPONENTS = {
     "activity": {
-        "com.termux.api.apis.SAFAPI$SAFActivity",
-        "com.termux.api.apis.StorageGetAPI$StorageActivity",
+        "dev.milesarch.rustermux.api.apis.SAFAPI$SAFActivity",
+        "dev.milesarch.rustermux.api.apis.StorageGetAPI$StorageActivity",
     },
-    "receiver": {"com.termux.app.TermuxOpenReceiver", "com.termux.api.TermuxApiReceiver"},
+    "receiver": {"dev.milesarch.rustermux.app.TermuxOpenReceiver", "dev.milesarch.rustermux.api.TermuxApiReceiver"},
     "provider": {
-        DOCUMENT_PROVIDER, "com.termux.app.TermuxOpenReceiver$ContentProvider",
-        "com.termux.api.apis.ShareAPI$ContentProvider",
+        DOCUMENT_PROVIDER, "dev.milesarch.rustermux.app.TermuxOpenReceiver$ContentProvider",
+        "dev.milesarch.rustermux.api.apis.ShareAPI$ContentProvider",
     },
-    "service": {"com.termux.app.TermuxService"},
+    "service": {"dev.milesarch.rustermux.app.TermuxService"},
 }
 PROVIDER_AUTHORITIES = {
-    DOCUMENT_PROVIDER: "com.termux.documents",
-    "com.termux.app.TermuxOpenReceiver$ContentProvider": "com.termux.files",
-    "com.termux.api.apis.ShareAPI$ContentProvider": "com.termux.api.sharedfiles",
+    DOCUMENT_PROVIDER: "dev.milesarch.rustermux.documents",
+    "dev.milesarch.rustermux.app.TermuxOpenReceiver$ContentProvider": "dev.milesarch.rustermux.files",
+    "dev.milesarch.rustermux.api.apis.ShareAPI$ContentProvider": "dev.milesarch.rustermux.api.sharedfiles",
 }
 FORBIDDEN_MANIFEST_NAMES = {
     "android.intent.action.MAIN", "android.intent.category.LAUNCHER", "android.intent.category.LEANBACK_LAUNCHER",
@@ -115,14 +115,14 @@ RETIRED_RESOURCES = {"xml/shortcuts", "raw/bell"} | {
     )
 }
 RETIRED_CLASSES = {
-    "com/termux/app/TermuxActivity", "com/termux/app/activities/SettingsActivity",
-    "com/termux/app/api/file/FileReceiverActivity", "com/termux/shared/diagnostics/DiagnosticActivity",
+    "dev/milesarch/rustermux/app/TermuxActivity", "dev/milesarch/rustermux/app/activities/SettingsActivity",
+    "dev/milesarch/rustermux/app/api/file/FileReceiverActivity", "dev/milesarch/rustermux/shared/diagnostics/DiagnosticActivity",
 } | {
-    "com/termux/app/terminal/" + name for name in (
+    "dev/milesarch/rustermux/app/terminal/" + name for name in (
         "Osc52ClipboardConfirmation", "SessionTabs", "TerminalAppearance", "TermuxActivityRootView",
         "TermuxTerminalSessionActivityClient", "TermuxTerminalViewClient", "TermuxTerminalViewClientBase",
     )
-} | {"com/termux/app/ui/AppIcons", "com/termux/app/ui/TerminalScreen"}
+} | {"dev/milesarch/rustermux/app/ui/AppIcons", "dev/milesarch/rustermux/app/ui/TerminalScreen"}
 FONT_DIRECTORY = "assets/appearance/fonts/"
 FONT_HASHES = {
     "HackNerdFontMono-Regular.ttf": "e5aeb58577a8acf2b42083e4a07ce48bd53116fdd868636403cadb5b547351be",
@@ -322,7 +322,7 @@ def verify_headless_manifest(apk_path, build_tools, resources):
     }.items()):
         raise ValueError("APK must preserve internal installation and shared-UID migration identity")
     if len(application) != 1 or any(application[0].get(key) != value for key, value in {
-        "name": "com.termux.app.TermuxApplication", "allowBackup": "false", "requestLegacyExternalStorage": "true",
+        "name": "dev.milesarch.rustermux.app.TermuxApplication", "allowBackup": "false", "requestLegacyExternalStorage": "true",
         "extractNativeLibs": "true",
         "icon": resources["mipmap/ic_launcher"], "roundIcon": resources["mipmap/ic_launcher_round"],
         "label": resources["string/application_name"],
@@ -339,7 +339,7 @@ def verify_headless_manifest(apk_path, build_tools, resources):
             raise ValueError("Headless APK retains a launcher or shortcut declaration")
         if kind in components:
             if (name is None or name in components[kind] or not ancestors
-                    or ancestors[-1] != ("application", "com.termux.app.TermuxApplication")):
+                    or ancestors[-1] != ("application", "dev.milesarch.rustermux.app.TermuxApplication")):
                 raise ValueError(f"APK has an invalid or duplicate {kind} declaration")
             components[kind][name] = attrs
     for kind, expected in EXPECTED_COMPONENTS.items():
@@ -391,10 +391,10 @@ def verify_headless_dex(apk, build_tools):
     if not dex_entries:
         raise ValueError("APK contains no application DEX files")
     required_backend = {
-        "com/termux/app/TermuxService$LocalBinder",
-        "com/termux/app/TermuxService$SessionObserver",
-        "com/termux/app/terminal/SessionRegistry$SessionInfo",
-        "com/termux/terminal/TerminalViewport",
+        "dev/milesarch/rustermux/app/TermuxService$LocalBinder",
+        "dev/milesarch/rustermux/app/TermuxService$SessionObserver",
+        "dev/milesarch/rustermux/app/terminal/SessionRegistry$SessionInfo",
+        "dev/milesarch/rustermux/terminal/TerminalViewport",
     }
     with tempfile.TemporaryDirectory(prefix="rustermux-dex-") as temporary:
         for entry in dex_entries:
@@ -406,7 +406,7 @@ def verify_headless_dex(apk, build_tools):
                 raise ValueError(f"Cannot read class definitions in {entry}")
             required_backend.difference_update(descriptors)
             for descriptor in descriptors:
-                if descriptor.startswith("com/termux/view/") or descriptor.split("$", 1)[0] in RETIRED_CLASSES:
+                if descriptor.startswith("dev/milesarch/rustermux/view/") or descriptor.split("$", 1)[0] in RETIRED_CLASSES:
                     raise ValueError(f"APK retains a retired Java frontend class: {descriptor}")
     if required_backend:
         raise ValueError(f"APK is missing frontend-independent backend types: {', '.join(sorted(required_backend))}")

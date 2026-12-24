@@ -2,25 +2,40 @@
 
 [Simplified Chinese translation](README.zh-CN.md)
 
-Rustermux provides the infrastructure for a local Android terminal and a Termux-compatible APT userland on ARM64 devices running Android 14 or later.
+Rustermux provides the infrastructure for a local Android terminal and a Termux-compatible APT userland on ARM64 devices running Android 14 or later. The application ID is `dev.milesarch.rustermux`.
 
 ## Current status
 
-This development build has no launcher entry or interactive terminal frontend. It retains the Java terminal state engine, PTY and background process management, checksum-verified Bootstrap, Android API commands, and system document pickers.
+This development build (`0.1.0-alpha`) has no launcher entry or interactive terminal frontend. It retains the Java terminal state engine, PTY and background process management, checksum-verified Bootstrap, Android API commands, and system document pickers.
 
 Rust handles TOML v1 configuration and the authenticated Activity Manager Unix socket. The in-process session backend supports Userland and Android Native Shell launches. Root sessions, clipboard writes initiated by the terminal, and inbound shares that require confirmation await a trusted frontend. The project keeps its configuration keys, Gruvbox palettes, and licensed fonts for that frontend.
 
+The package rename from `com.termux` to `dev.milesarch.rustermux` changes the app data directory to `/data/data/dev.milesarch.rustermux/files/usr`. The embedded upstream Termux bootstrap binaries still hardcode the old `/data/data/com.termux/files/usr` prefix, so the package-managed userland does not run until that bootstrap is replaced.
+
 ## Build
 
-The build is a single cargo-apk2 pipeline (cargo-apk2 embeds the cargo-ndk NDK wiring); there is no Gradle or AGP. Install JDK 25, the pinned Rust toolchain, `cargo-apk2` 1.5.0, and the Android SDK and NDK described in the development guide. Build from the repository root.
+The build is a single cargo-apk2 pipeline (cargo-apk2 embeds the cargo-ndk NDK wiring); there is no Gradle or AGP. Toolchain pins live in `android/toolchain.toml` and `rust-toolchain.toml`:
+
+| Tool | Version |
+| --- | --- |
+| Rust | 1.100.1 (`aarch64-linux-android`, edition 2024) |
+| cargo-apk2 | 1.5.0 |
+| JDK | 25 |
+| Android SDK platform | android-37.2 (compile SDK 37) |
+| Build Tools | 37.0.0 |
+| NDK | 30.0.16248370 |
+| min / target SDK | 34 / 28, native API 34, ABI `arm64-v8a` |
+
+Set `JAVA_HOME` and `ANDROID_HOME`, then build from the repository root:
 
 ```sh
+scripts/build-apk.sh check     # clippy for aarch64-linux-android
 scripts/build-apk.sh debug     # target/debug/apk/rustermux.apk, debug-signed
 scripts/build-apk.sh release   # dist/rustermux-arm64-release.apk, signed via RUSTERMUX_KEYSTORE*
 ```
 
-The verifier (`scripts/verify_apk.py`) runs at the end of each build. The application ID remains `com.termux`. Updating an existing installation requires the original signing key and a compatible APK version.
+The verifier (`scripts/verify_apk.py`) runs at the end of each build. Release signing uses the same four environment variables as before (`RUSTERMUX_KEYSTORE`, `RUSTERMUX_KEYSTORE_PASSWORD`, `RUSTERMUX_KEY_ALIAS`, `RUSTERMUX_KEY_PASSWORD`).
 
-## Documentation
+## License
 
-[Build and backend contracts](docs/development.md) · [Frontend compatibility contract](docs/frontend-contract.md) · [Android API commands](docs/android-api.md) · [Licenses](LICENSE.md)
+[Licenses](LICENSE.md)

@@ -7,6 +7,6 @@ if [ "$#" -ne 0 ]; then
 fi
 
 if [ "${TERMUX_APP__AM_SOCKET_SERVER_ENABLED:-}" = true ] && [ -x "@TERMUX_PREFIX@/bin/termux-am" ]; then
-    exec "@TERMUX_PREFIX@/bin/termux-am" broadcast --user current -a com.termux.app.reload_style com.termux >/dev/null
+    exec "@TERMUX_PREFIX@/bin/termux-am" broadcast --user current -a dev.milesarch.rustermux.app.reload_style dev.milesarch.rustermux >/dev/null
 fi
-exec /system/bin/am broadcast --user current -a com.termux.app.reload_style com.termux >/dev/null
+exec /system/bin/am broadcast --user current -a dev.milesarch.rustermux.app.reload_style dev.milesarch.rustermux >/dev/null

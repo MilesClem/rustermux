@@ -1,6 +1,6 @@
 [package]
 name = "rustermux"
-version = "0.118.0"
+version = "0.1.0-alpha"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -18,7 +18,7 @@ rustix = "=1.1.4"
 
 [package.metadata.android]
 apk_name = "rustermux"
-package = "com.termux"
+package = "dev.milesarch.rustermux"
 build_targets = ["aarch64-linux-android"]
 manifest_override = "../android/AndroidManifest.xml"
 java_sources = "../android/java"
@@ -31,4 +31,4 @@ runtime_libs = "native-libs"
 # uses-sdk keeps the production target SDK 28 invariant for the userland.
 [package.metadata.android.sdk]
 min_sdk_version = 34
-target_sdk_version = 36
+target_sdk_version = 37

@@ -19,11 +19,11 @@ jobs:
         id: versions
         shell: bash
         run: |
-          read -r build_tools ndk compile_sdk ndk_compat_sdk <<< \
-            "$(python3 scripts/native_toolchain.py build_tools ndk compile_sdk ndk_compat_sdk)"
+          read -r build_tools ndk platform <<< \
+            "$(python3 scripts/native_toolchain.py build_tools ndk platform)"
           rust_version="$(sed -nE 's/^channel = "([^"]+)"$/\1/p' rust-toolchain.toml)"
-          printf 'build_tools=%s\nndk=%s\ncompile_sdk=%s\nndk_compat_sdk=%s\nrust=%s\n' \
-            "$build_tools" "$ndk" "$compile_sdk" "$ndk_compat_sdk" "$rust_version" >> "$GITHUB_OUTPUT"
+          printf 'build_tools=%s\nndk=%s\nplatform=%s\nrust=%s\n' \
+            "$build_tools" "$ndk" "$platform" "$rust_version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -55,12 +55,8 @@ jobs:
           mv "$RUNNER_TEMP/rustermux-cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/19.0"
           sdkmanager="$sdk/cmdline-tools/19.0/bin/sdkmanager"
           (set +o pipefail; yes 2>/dev/null | "$sdkmanager" --sdk_root="$sdk" --licenses >/dev/null)
-          # cargo-apk2 validates the installed platforms against the NDK API
-          # range (r28c: 21..=35), so ndk_compat_sdk is installed next to the
-          # compile SDK platform that provides android.jar.
           "$sdkmanager" --sdk_root="$sdk" --install \
-            'platforms;android-${{ steps.versions.outputs.ndk_compat_sdk }}' \
-            'platforms;android-${{ steps.versions.outputs.compile_sdk }}' \
+            'platforms;${{ steps.versions.outputs.platform }}' \
             'build-tools;${{ steps.versions.outputs.build_tools }}' \
             'ndk;${{ steps.versions.outputs.ndk }}'
           # Keep the NDK ARM64-only: drop every other ABI sysroot and clang

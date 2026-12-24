@@ -75,7 +75,7 @@ fn main() {
 
     std::fs::create_dir_all(&output).unwrap();
 
-    // libtermux.so: PTY and child ownership JNI (com.termux.process.JNI).
+    // libtermux.so: PTY and child ownership JNI (dev.milesarch.rustermux.process.JNI).
     link(
         &clang,
         &output.join("libtermux.so"),

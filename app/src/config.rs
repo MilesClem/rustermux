@@ -25,7 +25,7 @@ impl From<store::Error> for Failure {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_termux_shared_termux_settings_config_NativeConfig_invoke(
+pub extern "system" fn Java_dev_milesarch_rustermux_shared_termux_settings_config_NativeConfig_invoke(
     mut env: JNIEnv<'_>,
     _class: JClass<'_>,
     request: JByteArray<'_>,
