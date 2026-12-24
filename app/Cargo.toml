@@ -13,6 +13,7 @@ crate-type = ["cdylib"]
 [dependencies]
 config-core = { path = "../crates/config-core" }
 ipc-core = { path = "../crates/ipc-core" }
+rustermux-terminal = { path = "../crates/terminal" }
 jni = "0.21.1"
 rustix = "=1.1.4"
 

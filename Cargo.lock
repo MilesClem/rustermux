@@ -263,6 +263,7 @@ dependencies = [
  "config-core",
  "ipc-core",
  "jni",
+ "rustermux-terminal",
  "rustix",
 ]
 

@@ -64,6 +64,12 @@ fn main() {
     );
 
     let clang = ndk_clang();
+    compile_shaders(
+        &android,
+        &env::var_os("ANDROID_NDK_HOME")
+            .or_else(|| env::var_os("ANDROID_NDK_ROOT"))
+            .map(PathBuf::from),
+    );
     let bootstrap_dir = prepare_bootstrap(&root);
     let include_dir = &bootstrap_dir;
     let archive = bootstrap_dir.join(ARCHIVE_NAME);
@@ -107,6 +113,56 @@ fn main() {
         ],
         &[],
     );
+}
+
+fn compile_shaders(android: &Path, ndk: &Option<PathBuf>) {
+    println!("cargo:rerun-if-env-changed=RUSTERMUX_GLSLC");
+    println!("cargo:rerun-if-env-changed=RUSTERMUX_SPIRV_VAL");
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("shaders");
+    std::fs::create_dir_all(&out).unwrap();
+    let (default_glslc, default_val) = ndk
+        .as_ref()
+        .map(|ndk| {
+            let host = env::var("HOST").unwrap_or_default();
+            let tag = if host.contains("linux") || cfg!(target_os = "linux") {
+                "linux-x86_64"
+            } else if host.contains("darwin") || cfg!(target_os = "macos") {
+                "darwin-x86_64"
+            } else {
+                "windows-x86_64"
+            };
+            let dir = ndk.join("shader-tools").join(tag);
+            (dir.join("glslc"), dir.join("spirv-val"))
+        })
+        .unwrap_or_else(|| (PathBuf::from("glslc"), PathBuf::from("spirv-val")));
+    let glslc = env::var_os("RUSTERMUX_GLSLC")
+        .map(PathBuf::from)
+        .unwrap_or(default_glslc);
+    let validator = env::var_os("RUSTERMUX_SPIRV_VAL")
+        .map(PathBuf::from)
+        .unwrap_or(default_val);
+    for name in ["msdf.comp", "terminal.vert", "terminal.frag"] {
+        let shader = android.join("shaders").join(name);
+        println!("cargo:rerun-if-changed={}", shader.display());
+        let artifact = out.join(format!("{name}.spv"));
+        // Vulkan 1.1 accepts SPIR-V up to 1.3; keeping the shaders at 1.3 avoids
+        // SPIR-V 1.6 LocalSizeId, which requires maintenance4.
+        run(Command::new(&glslc)
+            .args(["--target-env=vulkan1.1", "--target-spv=spv1.3"])
+            .arg(&shader)
+            .arg("-o")
+            .arg(&artifact));
+        run(Command::new(&validator)
+            .args(["--target-env", "vulkan1.1"])
+            .arg(&artifact));
+    }
+}
+
+fn run(command: &mut Command) {
+    let status = command
+        .status()
+        .unwrap_or_else(|error| panic!("failed to run {command:?}: {error}"));
+    assert!(status.success(), "{command:?} returned {status}");
 }
 
 fn ndk_clang() -> PathBuf {
