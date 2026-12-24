@@ -56,7 +56,7 @@ pub fn install_transaction(
     let staging = staging_for(prefix);
     fs::create_dir_all(&staging).map_err(|e| InstallError(e.to_string()))?;
 
-    let mut installed: Vec<(deb::Deb, Vec<String>)> = Vec::new();
+    let mut installed: Vec<(bool, deb::Deb, Vec<String>)> = Vec::new();
     for install in &tx.install {
         let record = index
             .iter()
@@ -83,7 +83,28 @@ pub fn install_transaction(
         let package = deb::parse(&bytes).map_err(|e| InstallError(e.to_string()))?;
         let files = deb::extract_data(&package.data, package.data_compression, &staging)
             .map_err(|e| InstallError(e.to_string()))?;
-        installed.push((package, files));
+        installed.push((install.automatic, package, files));
+    }
+
+    // Preserve user-edited conffiles across upgrades: keep the installed
+    // version and leave the new one as `<file>.dpkg-new`.
+    for (_, package, _) in &installed {
+        if let Some(conffiles) = package.control_files.get("conffiles") {
+            let text = String::from_utf8_lossy(conffiles);
+            for line in text
+                .lines()
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            {
+                let relative = line.trim_start_matches('/');
+                let old = prefix.join(relative);
+                let new = staging.join(relative);
+                if old.is_file() && new.is_file() && fs::read(&old).ok() != fs::read(&new).ok() {
+                    let mut dpkg_new = new.clone().into_os_string();
+                    dpkg_new.push(".dpkg-new");
+                    let _ = fs::rename(&new, dpkg_new);
+                }
+            }
+        }
     }
 
     publish(&staging, prefix)?;
@@ -92,7 +113,7 @@ pub fn install_transaction(
     let info_dir = prefix.join("var/lib/dpkg/info");
     fs::create_dir_all(&info_dir).map_err(|e| InstallError(e.to_string()))?;
     let prefix_str = prefix.to_string_lossy().into_owned();
-    for (package, files) in &installed {
+    for (_, package, files) in &installed {
         let name = package.control.name().unwrap_or_default();
         for (script, bytes) in &package.control_files {
             if matches!(
@@ -113,7 +134,7 @@ pub fn install_transaction(
     }
 
     // Run maintainer scripts for every newly installed/upgraded package.
-    for (package, _) in &installed {
+    for (_, package, _) in &installed {
         let name = package.control.name().unwrap_or_default();
         let version = package.control.field("Version").unwrap_or_default();
         if package.control_files.contains_key("preinst") {
@@ -127,9 +148,9 @@ pub fn install_transaction(
     // Update the status database.
     let status_file = prefix.join("var/lib/dpkg/status");
     let existing = fs::read_to_string(&status_file).unwrap_or_default();
-    let records: Vec<(&PackageRecord, &str)> = installed
+    let records: Vec<(&PackageRecord, &str, bool)> = installed
         .iter()
-        .map(|(package, _)| (&package.control, "install ok installed"))
+        .map(|(automatic, package, _)| (&package.control, "install ok installed", *automatic))
         .collect();
     let updated = update_status(&existing, &records);
     if let Some(dir) = status_file.parent() {
@@ -269,6 +290,7 @@ pub fn remove_package(name: &str, prefix: &Path, purge: bool) -> Result<(), Inst
                     .unwrap(),
             ),
             "deinstall ok config-files",
+            false,
         );
     }
     fs::write(&status_path, paragraphs.join("\n\n")).map_err(|e| InstallError(e.to_string()))?;
@@ -300,12 +322,15 @@ fn staging_for(prefix: &Path) -> PathBuf {
 }
 
 /// Serialize a package record back to deb822 status form.
-fn record_to_status(record: &PackageRecord, status: &str) -> String {
+fn record_to_status(record: &PackageRecord, status: &str, automatic: bool) -> String {
     let mut out = String::new();
     if let Some(name) = record.name() {
         out.push_str(&format!("Package: {name}\n"));
     }
     out.push_str(&format!("Status: {status}\n"));
+    if automatic {
+        out.push_str("Automatic: yes\n");
+    }
     if let Some(text) = record.field("Version") {
         out.push_str(&format!("Version: {text}\n"));
     }
@@ -330,15 +355,15 @@ fn record_to_status(record: &PackageRecord, status: &str) -> String {
 
 /// Record installed packages in a `var/lib/dpkg/status` document, replacing
 /// previous entries with the same name and appending new ones.
-pub fn update_status(existing: &str, installed: &[(&PackageRecord, &str)]) -> String {
+pub fn update_status(existing: &str, installed: &[(&PackageRecord, &str, bool)]) -> String {
     let mut paragraphs: Vec<String> = deb822::parse(existing)
         .into_iter()
         .map(|p| p.render())
         .collect();
 
-    for (record, status) in installed {
+    for (record, status, automatic) in installed {
         let name = record.name().unwrap_or_default();
-        let replacement = record_to_status(record, status);
+        let replacement = record_to_status(record, status, *automatic);
         if let Some(index) = paragraphs
             .iter()
             .position(|p| p.lines().any(|l| l == format!("Package: {name}")))
@@ -385,7 +410,7 @@ mod tests {
     fn updates_status_document() {
         let existing = "Package: bash\nStatus: install ok installed\nVersion: 5.3.20\n\n";
         let record = deb::parse(TERMUX_TOOLS).unwrap().control;
-        let updated = update_status(existing, &[(&record, "install ok installed")]);
+        let updated = update_status(existing, &[(&record, "install ok installed", false)]);
         assert!(updated.contains("Package: termux-tools"));
         assert!(updated.contains("Package: bash"));
     }

@@ -320,6 +320,33 @@ fn cmd_upgrade(prefix: &std::path::Path) -> i32 {
     }
 }
 
+fn cmd_autoremove(prefix: &std::path::Path) -> i32 {
+    let index = load_index(prefix);
+    let db = Database::load(&status_path(prefix)).unwrap_or_default();
+    let solver = Solver::new(&index, db);
+    let transaction = match solver.resolve_autoremove() {
+        Ok(tx) => tx,
+        Err(error) => {
+            eprintln!("{RED}{error}{RESET}");
+            return 1;
+        }
+    };
+    print_transaction(&transaction);
+    if transaction.remove.is_empty() || !confirm() {
+        return 0;
+    }
+    for name in &transaction.remove {
+        match pala::transaction::remove_package(name, prefix, true) {
+            Ok(()) => println!("{GREEN}已移除 {name}{RESET}"),
+            Err(error) => {
+                eprintln!("{RED}{error}{RESET}");
+                return 1;
+            }
+        }
+    }
+    0
+}
+
 fn cmd_clean(prefix: &std::path::Path) -> i32 {
     let cache = prefix.join("var/lib/pala");
     match std::fs::remove_dir_all(&cache) {
@@ -346,6 +373,7 @@ fn main() {
         Some("install") | Some("i") => cmd_install(&prefix, &args[2..]),
         Some("remove") => cmd_remove(&prefix, &args[2..]),
         Some("upgrade") => cmd_upgrade(&prefix),
+        Some("autoremove") => cmd_autoremove(&prefix),
         Some("clean") => cmd_clean(&prefix),
         _ => {
             usage();

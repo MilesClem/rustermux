@@ -37,7 +37,7 @@ remove them. Status: Done / Partial / Todo.
 | --- | --- | --- | --- |
 | Package state file | `var/lib/dpkg/status` | Partial | `db::Database` loads and queries it; `transaction::update_status` writes it |
 | Installed file metadata | `var/lib/dpkg/info/*.md5sums`, `.list` | Todo | needed for `dpkg -V` and removal |
-| Conffiles | `dpkg` conffile handling | Todo | preserve user edits on upgrade |
+| Conffiles | `dpkg` conffile handling | Partial | user-edited conffiles are kept and the new one becomes `.dpkg-new` |
 | Alternatives | `update-alternatives` | Todo | `libalternatives`/`etc/alternatives` |
 
 ## Transactions
@@ -67,7 +67,7 @@ remove them. Status: Done / Partial / Todo.
 | `pala upgrade` | `apt upgrade` | Done | resolves outdated packages and reinstalls |
 | `pala full-upgrade` | `apt full-upgrade` | Todo | |
 | `pala list` | `apt list` | Partial | lists installed packages from the status db |
-| `pala autoremove` | `apt autoremove` | Todo | |
+| `pala autoremove` | `apt autoremove` | Done | removes automatic packages with no reverse deps |
 | `pala clean` / `autoclean` | `apt clean`/`autoclean` | Partial | `clean` removes the index cache |
 
 ## Cut-over gate

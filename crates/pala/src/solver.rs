@@ -167,6 +167,24 @@ impl Solver {
         Ok(transaction)
     }
 
+    /// Resolve removing every automatically-installed package that nothing
+    /// depends on any more.
+    pub fn resolve_autoremove(&self) -> Result<Transaction, SolveError> {
+        let mut transaction = Transaction::default();
+        for package in self.db.iter() {
+            if package.status != crate::db::PackageStatus::Installed {
+                continue;
+            }
+            if package.essential || !package.automatic {
+                continue;
+            }
+            if self.reverse_dependencies(&package.name).is_empty() {
+                transaction.remove.push(package.name.clone());
+            }
+        }
+        Ok(transaction)
+    }
+
     /// Installed packages whose hard dependencies reference `name`.
     fn reverse_dependencies(&self, name: &str) -> Vec<String> {
         let mut reverse = Vec::new();
