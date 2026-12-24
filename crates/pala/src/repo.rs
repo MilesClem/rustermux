@@ -64,6 +64,61 @@ pub fn parse_packages(input: &str) -> Vec<PackageRecord> {
         .collect()
 }
 
+/// One `deb`/`deb-src` line in a `sources.list`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceEntry {
+    pub kind: SourceKind,
+    pub url: String,
+    pub suite: String,
+    pub components: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SourceKind {
+    Deb,
+    DebSrc,
+}
+
+/// Parse a `sources.list` document.
+///
+/// Lines are `deb [options] <url> <suite> <component...>`; comments and blank
+/// lines are ignored and an inline `[options]` block is accepted but skipped.
+pub fn parse_sources(input: &str) -> Vec<SourceEntry> {
+    let mut sources = Vec::new();
+    for raw in input.lines() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let mut fields = line.split_whitespace();
+        let kind = match fields.next() {
+            Some("deb") => SourceKind::Deb,
+            Some("deb-src") => SourceKind::DebSrc,
+            _ => continue,
+        };
+        // An inline `[option=value]` block may precede the URL.
+        let url = match fields.next() {
+            Some(url) if url.starts_with('[') => fields.next().unwrap_or(""),
+            Some(url) => url,
+            None => continue,
+        };
+        let Some(suite) = fields.next() else {
+            continue;
+        };
+        let components: Vec<String> = fields.map(str::to_string).collect();
+        if url.is_empty() || components.is_empty() {
+            continue;
+        }
+        sources.push(SourceEntry {
+            kind,
+            url: url.to_string(),
+            suite: suite.to_string(),
+            components,
+        });
+    }
+    sources
+}
+
 /// SHA-256 of a buffer as lowercase hex.
 pub fn sha256(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
@@ -118,6 +173,28 @@ Version: 2.0
             sha256(b"hello"),
             "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
         );
+    }
+
+    #[test]
+    fn parses_sources_list() {
+        let input = "\
+# termux main
+deb https://packages-cf.termux.dev/apt/termux-main stable main
+# a secondary repository
+deb [trusted=yes] https://example.org/repo unstable main extra
+
+deb-src https://example.org/repo stable main
+";
+        let sources = parse_sources(input);
+        assert_eq!(sources.len(), 3);
+        assert_eq!(
+            sources[0].url,
+            "https://packages-cf.termux.dev/apt/termux-main"
+        );
+        assert_eq!(sources[0].suite, "stable");
+        assert_eq!(sources[0].components, ["main"]);
+        assert_eq!(sources[1].components, ["main", "extra"]);
+        assert_eq!(sources[2].kind, SourceKind::DebSrc);
     }
 
     #[test]

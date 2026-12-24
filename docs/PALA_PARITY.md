@@ -9,7 +9,7 @@ remove them. Status: Done / Partial / Todo.
 
 | Capability | apt equivalent | Status | Notes |
 | --- | --- | --- | --- |
-| `sources.list` parsing | `apt-get update` sources | Todo | parse `deb <url> <suite> <component...>` |
+| `sources.list` parsing | `apt-get update` sources | Done | `repo::parse_sources` (`deb`/`deb-src`, options skipped) |
 | `Release` checksum list | `apt` verifies `Release` | Done | `repo::parse_release` |
 | `Packages` index (plain) | `apt` reads `Packages` | Done | `repo::parse_packages` + `deb822` |
 | `Packages.gz` | gzip index | Partial | gzip decode done; downloader in `download::get` |
@@ -59,14 +59,14 @@ remove them. Status: Done / Partial / Todo.
 
 | Command | apt equivalent | Status | Notes |
 | --- | --- | --- | --- |
-| `pala update` | `apt update` | Todo | |
-| `pala search` | `apt-cache search` | Todo | |
-| `pala show` | `apt-cache show` | Todo | |
-| `pala install` | `apt install` | Todo | grouped transaction preview |
+| `pala update` | `apt update` | Done | downloads and merges `Packages` indexes |
+| `pala search` | `apt-cache search` | Done | name/description substring |
+| `pala show` | `apt-cache show` | Done | |
+| `pala install` | `apt install` | Partial | resolves and prints the transaction; no download/unpack yet |
 | `pala remove` / `purge` | `apt remove`/`purge` | Todo | |
 | `pala upgrade` | `apt upgrade` | Todo | |
 | `pala full-upgrade` | `apt full-upgrade` | Todo | |
-| `pala list` | `apt list` | Todo | |
+| `pala list` | `apt list` | Partial | lists installed packages from the status db |
 | `pala autoremove` | `apt autoremove` | Todo | |
 | `pala clean` / `autoclean` | `apt clean`/`autoclean` | Todo | |
 

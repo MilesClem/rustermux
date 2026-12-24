@@ -16,8 +16,22 @@ impl std::fmt::Display for DownloadError {
 
 impl std::error::Error for DownloadError {}
 
+/// Install the rustls ring provider once per process (ureq is built with
+/// `rustls-no-provider`, so we supply the crypto ourselves to avoid aws-lc).
+fn ensure_crypto_provider() {
+    use std::sync::OnceLock;
+    static INSTALLED: OnceLock<()> = OnceLock::new();
+    INSTALLED.get_or_init(|| {
+        // ring is chosen over aws-lc for clean Android cross-compilation;
+        // it lacks post-quantum ciphers but that is fine for a package manager.
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    });
+}
+
 /// Fetch a URL into memory.
 pub fn get(url: &str) -> Result<Vec<u8>, DownloadError> {
+    ensure_crypto_provider();
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(120)))
         .build()
