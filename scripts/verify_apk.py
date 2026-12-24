@@ -332,6 +332,11 @@ def verify_headless_manifest(apk_path, build_tools, resources):
     if not any(kind == "uses-feature" and attrs == {"name": "android.hardware.touchscreen", "required": "false"}
                for kind, attrs, _ in nodes):
         raise ValueError("APK must retain optional touchscreen support")
+    if not any(kind == "uses-feature" and attrs.get("name") == "android.hardware.vulkan.version"
+               and attrs.get("version") in ("0x00401000", "4198400")
+               and attrs.get("required") == "true"
+               for kind, attrs, _ in nodes):
+        raise ValueError("APK must require Vulkan 1.1")
 
     components = {kind: {} for kind in EXPECTED_COMPONENTS}
     for kind, attrs, ancestors in nodes:

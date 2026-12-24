@@ -18,14 +18,17 @@ Rust 负责 TOML v1 配置和 Activity Manager 的 Unix 套接字通信（含客
 
 | 工具 | 版本 |
 | --- | --- |
-| Rust | 1.100.1（`aarch64-linux-android`，edition 2024） |
-| cargo-apk2 | 1.5.0 |
+| Rust | nightly（快照 1.103.0-nightly，2026-12-23，edition 2024）（`aarch64-linux-android`） |
+| cargo-apk2 | 1.7.0 |
 | JDK | 25 |
 | Android SDK Platform | android-37.2（compile SDK 37） |
 | Build Tools | 37.0.0 |
 | NDK | 30.0.16248370 |
 | min / target SDK | 34 / 28，native API 34，ABI `arm64-v8a` |
+| cargo-ndk / cmdline-tools pin | 4.1.2（由 cargo-apk2 内置）/ 24.0 |
 
+
+渲染器要求 Vulkan 1.1（manifest 声明 `android.hardware.vulkan.version` 1.1 uses-feature），在 Vulkan 1.1/1.2 设备（如天玑 8100 / Mali-G610）上走单 render-pass 回退路径，仅 Vulkan 1.3 设备使用 dynamic rendering。
 设置 `JAVA_HOME` 与 `ANDROID_HOME` 后，在仓库根目录运行：
 
 ```sh

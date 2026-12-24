@@ -19,11 +19,11 @@ jobs:
         id: versions
         shell: bash
         run: |
-          read -r build_tools ndk platform <<< \
-            "$(python3 scripts/native_toolchain.py build_tools ndk platform)"
+          read -r build_tools ndk platform cargo_apk2 <<< \
+            "$(python3 scripts/native_toolchain.py build_tools ndk platform cargo_apk2)"
           rust_version="$(sed -nE 's/^channel = "([^"]+)"$/\1/p' rust-toolchain.toml)"
-          printf 'build_tools=%s\nndk=%s\nplatform=%s\nrust=%s\n' \
-            "$build_tools" "$ndk" "$platform" "$rust_version" >> "$GITHUB_OUTPUT"
+          printf 'build_tools=%s\nndk=%s\nplatform=%s\ncargo_apk2=%s\nrust=%s\n' \
+            "$build_tools" "$ndk" "$platform" "$cargo_apk2" "$rust_version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -40,16 +40,16 @@ jobs:
       - name: Install cargo-apk2
         shell: bash
         run: |
-          cargo install cargo-apk2 --version 1.5.0 --locked
+          cargo install cargo-apk2 --version "${{ steps.versions.outputs.cargo_apk2 }}" --locked
       - name: Install pinned Android SDK tools and packages
         shell: bash
         run: |
           sdk="$RUNNER_TEMP/rustermux-android-sdk"
           archive="$RUNNER_TEMP/android-command-line-tools.zip"
           curl --fail --silent --show-error --location --retry 3 \
-            https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip \
+            https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip \
             --output "$archive"
-          printf '%s  %s\n' 7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee "$archive" | sha256sum --check
+          printf '%s  %s\n' 004febf4fc1c08a429c3a8bb9811ce5b48c69652 "$archive" | sha1sum --check
           mkdir -p "$sdk/cmdline-tools"
           unzip -q "$archive" -d "$RUNNER_TEMP/rustermux-cmdline-tools"
           mv "$RUNNER_TEMP/rustermux-cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/19.0"

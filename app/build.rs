@@ -129,15 +129,7 @@ fn compile_shaders(android: &Path, ndk: &Option<PathBuf>) {
     let (default_glslc, default_val) = ndk
         .as_ref()
         .map(|ndk| {
-            let host = env::var("HOST").unwrap_or_default();
-            let tag = if host.contains("linux") || cfg!(target_os = "linux") {
-                "linux-x86_64"
-            } else if host.contains("darwin") || cfg!(target_os = "macos") {
-                "darwin-x86_64"
-            } else {
-                "windows-x86_64"
-            };
-            let dir = ndk.join("shader-tools").join(tag);
+            let dir = ndk.join("shader-tools").join(ndk_host_tag());
             (dir.join("glslc"), dir.join("spirv-val"))
         })
         .unwrap_or_else(|| (PathBuf::from("glslc"), PathBuf::from("spirv-val")));
@@ -171,13 +163,10 @@ fn run(command: &mut Command) {
     assert!(status.success(), "{command:?} returned {status}");
 }
 
-fn ndk_clang() -> PathBuf {
-    let ndk = env::var_os("ANDROID_NDK_HOME")
-        .or_else(|| env::var_os("ANDROID_NDK_ROOT"))
-        .map(PathBuf::from)
-        .expect("set ANDROID_NDK_HOME to the Android NDK directory");
+/// Prebuilt directory tag of the NDK toolchain for this build host.
+fn ndk_host_tag() -> &'static str {
     let host = env::var("HOST").unwrap_or_default();
-    let tag = if host.contains("linux") || cfg!(target_os = "linux") {
+    if host.contains("linux") || cfg!(target_os = "linux") {
         "linux-x86_64"
     } else if host.contains("darwin") || cfg!(target_os = "macos") {
         "darwin-x86_64"
@@ -185,8 +174,18 @@ fn ndk_clang() -> PathBuf {
         "windows-x86_64"
     } else {
         panic!("unsupported host for the Android NDK: {host}");
-    };
-    let bin = ndk.join("toolchains/llvm/prebuilt").join(tag).join("bin");
+    }
+}
+
+fn ndk_clang() -> PathBuf {
+    let ndk = env::var_os("ANDROID_NDK_HOME")
+        .or_else(|| env::var_os("ANDROID_NDK_ROOT"))
+        .map(PathBuf::from)
+        .expect("set ANDROID_NDK_HOME to the Android NDK directory");
+    let bin = ndk
+        .join("toolchains/llvm/prebuilt")
+        .join(ndk_host_tag())
+        .join("bin");
     let clang = bin.join(format!("aarch64-linux-android{NATIVE_API}-clang"));
     assert!(clang.is_file(), "missing NDK clang: {}", clang.display());
     clang

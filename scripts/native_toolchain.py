@@ -87,7 +87,7 @@ def main():
         pins["rust_channel"] = tomllib.load(pin_file)["toolchain"]["channel"]
     with (ROOT / "Cargo.toml").open("rb") as cargo_file:
         pins["rust_version"] = tomllib.load(cargo_file)["workspace"]["package"]["rust-version"]
-    if pins["rust_channel"] != pins["rust_version"]:
+    if not pins["rust_channel"].startswith("nightly") and pins["rust_channel"] != pins["rust_version"]:
         raise SystemExit("rust-toolchain.toml channel disagrees with workspace rust-version")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ndk-dir", type=Path, help="check installed SDK platforms against this NDK")

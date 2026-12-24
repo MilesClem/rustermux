@@ -18,14 +18,17 @@ The build is a single cargo-apk2 pipeline (cargo-apk2 embeds the cargo-ndk NDK w
 
 | Tool | Version |
 | --- | --- |
-| Rust | 1.100.1 (`aarch64-linux-android`, edition 2024) |
-| cargo-apk2 | 1.5.0 |
+| Rust | nightly (snapshot 1.103.0-nightly, 2026-12-23, edition 2024) (`aarch64-linux-android`) |
+| cargo-apk2 | 1.7.0 |
 | JDK | 25 |
 | Android SDK platform | android-37.2 (compile SDK 37) |
 | Build Tools | 37.0.0 |
 | NDK | 30.0.16248370 |
 | min / target SDK | 34 / 28, native API 34, ABI `arm64-v8a` |
+| cargo-ndk / cmdline-tools pins | 4.1.2 (embedded in cargo-apk2) / 24.0 |
 
+
+The renderer requires Vulkan 1.1 (the manifest declares the `android.hardware.vulkan.version` 1.1 uses-feature) and takes the single-pass render-pass path on Vulkan 1.1/1.2 devices such as the Dimensity 8100 (Mali-G610); only Vulkan 1.3 devices use dynamic rendering.
 Set `JAVA_HOME` and `ANDROID_HOME`, then build from the repository root:
 
 ```sh
