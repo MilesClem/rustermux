@@ -344,8 +344,7 @@ mod tests {
 
     #[test]
     fn bundled_version_one_values_match_all_compiled_defaults() {
-        let template =
-            include_str!("../../../termux-shared/src/main/assets/rustermux/default-config.toml");
+        let template = include_str!("../../../android/assets/rustermux/default-config.toml");
         let parsed = Document::parse(template).expect("bundled defaults");
         assert!(parsed.has_version());
         assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);

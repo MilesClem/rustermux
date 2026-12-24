@@ -1,6 +1,6 @@
 # Configuration v1 parity audit
 
-Stage 1 carries forward 63 keys from the Java schema. The Rust core declares their types, defaults and validation. The bundled template is the reference for spelling, explicit default values and suggested comments. The host test loads that exact asset and compares its complete typed snapshot with the Rust defaults. [Rust schema](../crates/config-core/src/schema.rs) · [Bundled v1 template](../termux-shared/src/main/assets/rustermux/default-config.toml)
+Stage 1 carries forward 63 keys from the Java schema. The Rust core declares their types, defaults and validation. The bundled template is the reference for spelling, explicit default values and suggested comments. The host test loads that exact asset and compares its complete typed snapshot with the Rust defaults. [Rust schema](../crates/config-core/src/schema.rs) · [Bundled v1 template](../android/assets/rustermux/default-config.toml)
 
 | Key group | Validation carried forward |
 | --- | --- |

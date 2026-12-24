@@ -2,50 +2,45 @@
 
 ## Release build and verification
 
-Use a stable JDK 25, Android SDK Platform 36, Build Tools 36.0.0, and NDK 29.0.14206865. Set `JAVA_HOME` and `ANDROID_HOME`. Install Rust through rustup and run Cargo from the repository root to select the pinned stable toolchain and Android target. The Release workflow uses Eclipse Temurin 25 and the same SDK versions as Gradle. [Build configuration](../gradle.properties) · [Dependency and plugin versions](../gradle/libs.versions.toml) · [Rust toolchain](../rust-toolchain.toml)
+The APK is built by **cargo-apk2** (which embeds the cargo-ndk NDK wiring). There is no Gradle, AGP, ndk-build or AndroidX dependency. Use a JDK 25, Android SDK Platform 36, Build Tools 36.1.0 and NDK 28.2.13676358; set `JAVA_HOME` and `ANDROID_HOME`. Install `cargo-apk2` 1.5.0 and run Cargo from the repository root to select the pinned stable toolchain and Android target. [Toolchain pins](../android/toolchain.toml) · [Rust toolchain](../rust-toolchain.toml) · [App manifest](../android/AndroidManifest.xml)
 
 | Layer | Production setting |
 | --- | --- |
-| Gradle wrapper and host JVM | Gradle 9.9.3 with JDK 25 LTS |
-| Android build and dexing | AGP 9.5.3 with its bundled D8/R8 |
-| Java compiler and host tests | JDK 25, including Robolectric 4.18.1 |
-| Java source and generated class files | Java 17, class-file major 61 |
-| Rust compiler and target | Rust 1.100.1, `aarch64-linux-android` |
+| Package and APK assembly | cargo-apk2 1.5.0 (`cargo apk2 build`) |
+| Java compiler and dexing | JDK 25 `javac`, Build Tools `d8`, `aapt2`, `zipalign`, `apksigner` |
+| Rust compiler and target | Rust 1.98.1, `aarch64-linux-android` |
 | Android app and native target | Compile SDK 36, minimum SDK 34, target SDK 28, ARM64-only native API 34 |
 
-Gradle's pinned distribution checksum is in the wrapper properties. CI also verifies the wrapper JAR. Gradle drives `ndk-build` for the process library, Bootstrap and API executable, and Cargo for `librustermux.so`. The Rust task uses NDK Clang, the shared linker flags, a locked Cargo resolution, and the AGP generated JNI sources interface. The JVM tests load a separately built host copy of the Rust bridge. A Gradle task stages the API client PIE under the APK name `libtermux-api-client.so` so the package manager installs it with the native libraries. The client remains an executable with the Android dynamic linker. The versioned upstream bootstrap is checksum-verified before embedding. [Rust build task](../gradle/rust.gradle)
+`scripts/build-apk.sh` is the single entry point. It reads `android/toolchain.toml`, asserts the release invariants (minSdk 34, targetSdk 28, native API 34, ARM64 ABI, manifest/package/version agreement) through `scripts/native_toolchain.py`, then runs `cargo apk2 build` inside `app/`. The app crate's `build.rs` compiles the three C artifacts with NDK clang (`libtermux.so`, `libtermux-bootstrap.so` and the `libtermux-api-client.so` PIE) into `app/native-libs/arm64-v8a` and prepares the pinned bootstrap archive by running `scripts/prepare_bootstrap.py`. `cargo-apk2` packages resources, assets, the generated manifest, the Java classes and those libraries; the API client stays an executable with the Android dynamic linker.
 
 From the checkout root, run these commands.
 
 ```bash
+scripts/build-apk.sh check    # cargo apk2 -- clippy for the Android target
+scripts/build-apk.sh debug    # target/debug/apk/rustermux.apk, debug-signed
+scripts/build-apk.sh release  # dist/rustermux-arm64-release.apk
 cargo fmt --all --check
 cargo clippy --workspace --locked --all-targets -- -D warnings
 cargo test --workspace --locked
-./gradlew --configuration-cache clean :app:stageReleaseApk \
-  :app:testReleaseUnitTest :termux-shared:testReleaseUnitTest \
-  :terminal-emulator:testReleaseUnitTest :process-core:testReleaseUnitTest \
-  lintRelease :termux-shared:assembleReleaseAndroidTest
-apk=app/build/verified/rustermux-arm64-release.apk
-python3 tools/verify_apk.py "$apk"
-RUSTERMUX_HOST_LIBRARY="$PWD/build/generated/rust-host/librustermux.so" \
-  python3 tools/test_api_transport.py   # Linux host with a C compiler, JDK and Python 3
+cargo build --locked --release -p rustermux
+RUSTERMUX_HOST_LIBRARY="$PWD/target/release/librustermux.so" \
+  python3 scripts/test_api_transport.py   # Linux host with a C compiler, JDK and Python 3
 ```
 
-The verifier checks package identity, SDK levels, the ABI, the exact JNI exports, the application debug flag, the embedded AArch64 bootstrap, ELF hardening, 16 KiB ELF and ZIP alignment, and the packaged commands and component boundaries. It verifies the signature when the APK is signed. The Linux transport tests run the real API client source with a host Activity Manager fixture and exercise the PTY JNI and Rust IPC JNI implementations against Linux kernel primitives. The instrumentation APK is a separate artifact signed by the local Android test tooling. Building it does not execute its tests. A later device pass can use `./gradlew :termux-shared:connectedReleaseAndroidTest` with a booted ARM64 Android 14+ device.
+The verifier (`scripts/verify_apk.py`) checks package identity, SDK levels, the ABI, the exact JNI exports, the application debug flag, the embedded AArch64 bootstrap, ELF hardening, 16 KiB ELF and ZIP alignment, the packaged commands, DEX class boundaries and component boundaries. It verifies the signature when the APK is signed; `--allow-debug-signature` accepts the Android debug certificate used by the `debug` profile. The Linux transport tests run the real API client source with a host Activity Manager fixture and exercise the PTY JNI and Rust IPC JNI implementations against Linux kernel primitives.
 
-When Maven Central rate limits dependency downloads, `-PcentralAlternate=true` selects its `repo1.maven.org` endpoint for project dependencies. Dependency coordinates stay pinned in the same catalog. CI retries only after detecting a Maven Central HTTP 429. [Maven Central endpoints](https://central.sonatype.org/consume/)
+### Build notes
 
-### Java 28 migration
-
-The Android modules use JDK 25 for compilation and emit Java 17 class files. Java 28 remains a future migration candidate once a released JDK and the Android and host test pipeline pass the full Release checks. [Gradle compatibility](https://docs.gradle.org/current/userguide/compatibility.html) · [AGP 9.5 release notes](https://developer.android.com/build/releases/agp-9-5-0-release-notes)
-
-The app's minimum SDK and native API are 34, its compile SDK is 36, and its target SDK is 28. Gradle treats the minimum SDK, target SDK, native API and ARM64 ABI as production invariants. The APK verifier checks them independently of Gradle property overrides. Toolchain revisions remain explicit configuration. The Release runtime graph has no external Maven runtime libraries. Check it with `./gradlew :app:dependencies --configuration releaseRuntimeClasspath`. Gradle retains build tool and test dependency verification entries where applicable. Cargo uses the checked-in lockfile for exact crate versions and checksums. The Gradle distribution and the upstream Bootstrap have separate checksum pins. Bootstrap integrity is checked on every build that consumes the archive. The target preserves the existing userland's ability to execute files from the app's writable private prefix. The upstream `apt-android-7` name identifies the userland archive that the build verifies and embeds.
+- Java sources are compiled by `cargo-apk2` with one `javac` invocation against `android.jar` (compile SDK 36). The old Java 17 `--source/--target` pins are gone; `d8` emits dex for `--min-api 34`. Java `record` declarations were replaced by plain immutable classes because `cargo-apk2` 1.5.0 dexes with `d8 --intermediate`, which cannot lower records.
+- The legacy Gradle JVM test suites (JUnit 4, nine of them under Robolectric) are preserved in `android/test/java` and the instrumentation sources in `android/androidTest/java`. They no longer have a build runner; porting them to a plain `javac` + JUnit harness is an open task. `termux-shared/LICENSE.md` and the AndroidX annotations used by the sources are vendored (`android/java/androidx/annotation`, `android/licenses`).
+- `targetSdkVersion` 28 is a userland contract, while `cargo-apk2` resolves `android.jar` and `d8 --lib` from `[package.metadata.android.sdk] target_sdk_version = 36`. The packaged manifest is `android/AndroidManifest.xml` through `manifest_override`, so the two values are intentionally separate and cross-checked by `scripts/native_toolchain.py`.
+- The app's minimum SDK and native API are 34, its compile SDK is 36, and its target SDK is 28. `scripts/native_toolchain.py` and the APK verifier treat the minimum SDK, target SDK, native API and ARM64 ABI as production invariants. Cargo uses the checked-in lockfile for exact crate versions and checksums; the bootstrap archive and the toolchain pins are explicit configuration. The target preserves the existing userland's ability to execute files from the app's writable private prefix. The upstream `apt-android-7` name identifies the userland archive that the build verifies and embeds.
 
 Android 10 introduced the writable-app-directory executable restriction for applications targeting API 29 or later. Rustermux currently distributes through sideloaded APKs because its target is below the Google Play submission requirement. Future Android versions can also tighten sideloading requirements. Raising the target requires a separately validated userland execution architecture. [Android 10 execution change](https://developer.android.com/about/versions/10/behavior-changes-10#execute-permission) · [Google Play target requirements](https://support.google.com/googleplay/android-developer/answer/11926878)
 
 ## Signing and installation
 
-For a signed Release APK, give Gradle the path to the private keystore and its credentials through `RUSTERMUX_KEYSTORE`, `RUSTERMUX_KEYSTORE_PASSWORD`, `RUSTERMUX_KEY_ALIAS`, and `RUSTERMUX_KEY_PASSWORD`. Supply them through the build environment or a secret store. With all four set, the output is `app/build/outputs/apk/release/app-release.apk`. Without them the output is an unsigned build artifact, which Android requires you to sign before installation.
+For a signed Release APK, give `scripts/build-apk.sh release` the path to the private keystore and its credentials through `RUSTERMUX_KEYSTORE`, `RUSTERMUX_KEYSTORE_PASSWORD`, `RUSTERMUX_KEY_ALIAS`, and `RUSTERMUX_KEY_PASSWORD`. Supply them through the build environment or a secret store; all four are required. `cargo-apk2` itself signs the release profile with a single keystore password, so the build packages with an ephemeral key and then re-signs `dist/rustermux-arm64-release.apk` with `apksigner` using the configured alias and key password. Without the variables the release build fails; use the `debug` profile for local packaging.
 
 Keep the same private signer for subsequent updates. APKs historically installed with the public development signer require users to export their data before moving to a separately signed installation. The manifest's `sharedUserMaxSdkVersion=32` makes fresh supported installs private while preserving the shared UID of a compatible same-signer upgrade. The application ID and prefix stay `com.termux` and `/data/data/com.termux/files/usr`. [Android manifest documentation](https://developer.android.com/guide/topics/manifest/manifest-element#uid)
 
@@ -55,7 +50,7 @@ This milestone packages a frontend-independent APK with no launcher entry. Host 
 
 ## Configuration
 
-The app creates `~/.config/rustermux/config.toml` when it is missing. The [bundled defaults](../termux-shared/src/main/assets/rustermux/default-config.toml) list schema version 1 and every supported key. This example uses one of the eight bundled palettes.
+The app creates `~/.config/rustermux/config.toml` when it is missing. The [bundled defaults](../android/assets/rustermux/default-config.toml) list schema version 1 and every supported key. This example uses one of the eight bundled palettes.
 
 ```toml
 version = 1
@@ -87,13 +82,14 @@ The Java facade serializes asynchronous loads and writes, publishes immutable sn
 
 | Module or crate | Responsibility | Direct project dependencies |
 | --- | --- | --- |
-| `app` | Android lifecycle, private Service/session interface, Bootstrap coordination and Android APIs | `terminal-emulator`, `termux-shared` |
-| `terminal-emulator` | Java terminal model, decoder, grid, scrollback, Sixel, and bounded viewport reads | `process-core` |
-| `process-core` | Process and PTY ownership, encoding, and C JNI | None |
-| `termux-shared` | Java configuration facade, Userland policy, platform adapters, and generated Rust JNI artifact | `process-core` |
-| `android-bridge` | Rust JNI marshalling and Android command callback | `config-core`, `ipc-core` |
+| `app` | Rust `cdylib` (`librustermux.so`): JNI marshalling, Android command callback, `build.rs` native library build, cargo-apk2 metadata | `config-core`, `ipc-core` |
+| `android/java` | Java packages `com.termux.app`, `com.termux.api`, `com.termux.filepicker` (Android lifecycle, private Service/session interface, Bootstrap coordination, Android APIs) | `com.termux.terminal`, `com.termux.shared` |
+| `android/java` (`com.termux.terminal`) | Java terminal model, decoder, grid, scrollback, Sixel, and bounded viewport reads | `com.termux.process` |
+| `android/java` (`com.termux.process`) | Process and PTY ownership, encoding, and the `libtermux.so` C JNI binding | None |
+| `android/java` (`com.termux.shared`) | Java configuration facade, Userland policy, platform adapters | `com.termux.process` |
 | `config-core` | Schema v1, source-preserving TOML and persistence | None |
 | `ipc-core` | Unix credentials, listener and connection ownership, Tokio runtime | None |
+| `android/` | Manifest override, resources, assets, C sources, bootstrap pin, toolchain pins | None |
 
 The release uses serde 1.0.229, toml_edit 0.23.10, Tokio 1.54.1, rustix 1.1.4 and jni 0.21.1 as locked by Cargo. The platform bridge owns JNI references. The two Rust cores compile without JVM types. AndroidX Annotation is compile-only. JUnit, Robolectric and AndroidX Test stay in the test graph.
 

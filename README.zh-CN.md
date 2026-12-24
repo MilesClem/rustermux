@@ -12,13 +12,14 @@ Rust 负责 TOML v1 配置和 Activity Manager 的 Unix 套接字通信，包括
 
 ## 构建
 
-请按开发指南安装 JDK 25、指定版本的 Rust 工具链，以及 Android SDK 和 NDK。在仓库根目录运行以下命令。
+构建已改为单一的 cargo-apk2 流水线（cargo-apk2 内置 cargo-ndk 的 NDK 接线），不再依赖 Gradle 与 AGP。请按开发指南安装 JDK 25、指定版本的 Rust 工具链、`cargo-apk2` 1.5.0，以及 Android SDK 和 NDK。在仓库根目录运行：
 
 ```sh
-./gradlew :app:stageReleaseApk
+scripts/build-apk.sh debug     # target/debug/apk/rustermux.apk，调试签名
+scripts/build-apk.sh release   # dist/rustermux-arm64-release.apk，通过 RUSTERMUX_KEYSTORE* 签名
 ```
 
-构建完成后，供开发和集成验证使用的 APK 位于 `app/build/verified/rustermux-arm64-release.apk`。应用 ID 仍为 `com.termux`。如需覆盖更新已有安装，必须使用原签名密钥，并确保 APK 版本兼容。
+每次构建结束后都会运行校验脚本 `scripts/verify_apk.py`。应用 ID 仍为 `com.termux`。如需覆盖更新已有安装，必须使用原签名密钥，并确保 APK 版本兼容。
 
 ## 文档
 

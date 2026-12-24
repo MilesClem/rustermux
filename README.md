@@ -12,13 +12,14 @@ Rust handles TOML v1 configuration and the authenticated Activity Manager Unix s
 
 ## Build
 
-Install JDK 25, the pinned Rust toolchain, and the Android SDK and NDK described in the development guide. Build the staged APK from the repository root.
+The build is a single cargo-apk2 pipeline (cargo-apk2 embeds the cargo-ndk NDK wiring); there is no Gradle or AGP. Install JDK 25, the pinned Rust toolchain, `cargo-apk2` 1.5.0, and the Android SDK and NDK described in the development guide. Build from the repository root.
 
 ```sh
-./gradlew :app:stageReleaseApk
+scripts/build-apk.sh debug     # target/debug/apk/rustermux.apk, debug-signed
+scripts/build-apk.sh release   # dist/rustermux-arm64-release.apk, signed via RUSTERMUX_KEYSTORE*
 ```
 
-The task stages the APK for development and integration at `app/build/verified/rustermux-arm64-release.apk`. The application ID remains `com.termux`. Updating an existing installation requires the original signing key and a compatible APK version.
+The verifier (`scripts/verify_apk.py`) runs at the end of each build. The application ID remains `com.termux`. Updating an existing installation requires the original signing key and a compatible APK version.
 
 ## Documentation
 

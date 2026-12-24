@@ -1,9 +1,0 @@
-LOCAL_PATH:= $(call my-dir)
-include $(LOCAL_PATH)/../../../../gradle/native-common.mk
-
-include $(CLEAR_VARS)
-LOCAL_MODULE:= libtermux
-LOCAL_SRC_FILES:= termux.c
-LOCAL_CFLAGS := $(RUSTERMUX_NATIVE_CFLAGS) $(RUSTERMUX_STRICT_CFLAGS) -Os
-LOCAL_LDFLAGS := $(RUSTERMUX_NATIVE_LDFLAGS)
-include $(BUILD_SHARED_LIBRARY)

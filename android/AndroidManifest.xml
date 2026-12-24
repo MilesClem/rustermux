@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Packaged verbatim through cargo-apk2's manifest_override. Android Gradle
+     placeholders and manifest merging are gone, so every component name is
+     fully qualified and the package identity is literal. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.termux"
+    android:versionCode="118"
+    android:versionName="0.118.0"
+    android:compileSdkVersion="36"
+    android:compileSdkVersionCodename="16"
+    android:installLocation="internalOnly"
+    android:sharedUserId="com.termux"
+    android:sharedUserMaxSdkVersion="32"
+    android:sharedUserLabel="@string/shared_user_label">
+
+    <uses-sdk
+        android:minSdkVersion="34"
+        android:targetSdkVersion="28" />
+
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application
+        android:name="com.termux.app.TermuxApplication"
+        android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/application_name"
+        android:requestLegacyExternalStorage="true"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="false">
+
+        <activity
+            android:name="com.termux.api.apis.SAFAPI$SAFActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+
+        <activity
+            android:name="com.termux.api.apis.StorageGetAPI$StorageActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+
+        <provider
+            android:name="com.termux.filepicker.TermuxDocumentsProvider"
+            android:authorities="com.termux.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
+        <provider
+            android:name="com.termux.app.TermuxOpenReceiver$ContentProvider"
+            android:authorities="com.termux.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <provider
+            android:name="com.termux.api.apis.ShareAPI$ContentProvider"
+            android:authorities="com.termux.api.sharedfiles"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <receiver
+            android:name="com.termux.app.TermuxOpenReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name="com.termux.api.TermuxApiReceiver"
+            android:exported="false" />
+
+        <service
+            android:name="com.termux.app.TermuxService"
+            android:exported="false" />
+
+    </application>
+
+</manifest>

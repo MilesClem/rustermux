@@ -1,0 +1,162 @@
+//! Builds the bundled AArch64 native libraries and the API client executable
+//! with the NDK clang driver and stages them for cargo-apk2 packaging.
+
+use std::env;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const NATIVE_API: u32 = 34;
+const ABI: &str = "arm64-v8a";
+const ARCHIVE_NAME: &str = "bootstrap-aarch64.zip";
+const INCLUDE_NAME: &str = "termux-bootstrap-archive.inc";
+
+/// Native flags for every bundled library: hidden visibility, 16 KiB page alignment,
+/// RELRO, non-writable/executable stack and no exported native dependencies.
+const NATIVE_CFLAGS: &[&str] = &[
+    "-fvisibility=hidden",
+    "-std=c11",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-Os",
+];
+const NATIVE_LDFLAGS: &[&str] = &[
+    "-Wl,-z,max-page-size=16384",
+    "-Wl,-z,relro",
+    "-Wl,-z,now",
+    "-Wl,-z,noexecstack",
+    "-Wl,--exclude-libs,ALL",
+];
+
+fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-env-changed=ANDROID_NDK_HOME");
+    println!("cargo:rerun-if-env-changed=ANDROID_NDK_ROOT");
+    for source in ["config.rs", "config_wire.rs", "ipc.rs", "lib.rs"] {
+        println!("cargo:rerun-if-changed=src/{source}");
+    }
+
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("android") {
+        return;
+    }
+
+    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+    let root = manifest_dir
+        .parent()
+        .expect("app crate lives in the workspace")
+        .to_path_buf();
+    let android = root.join("android");
+    let cpp = android.join("cpp");
+    let output = manifest_dir.join("native-libs").join(ABI);
+
+    for source in [
+        "cpp/termux.c",
+        "cpp/termux-bootstrap.c",
+        "cpp/termux-bootstrap-zip.S",
+        "cpp/termux-api.c",
+        "bootstrap.sha256",
+    ] {
+        println!("cargo:rerun-if-changed={}", android.join(source).display());
+    }
+    println!(
+        "cargo:rerun-if-changed={}",
+        root.join("scripts/prepare_bootstrap.py").display()
+    );
+
+    let clang = ndk_clang();
+    let bootstrap_dir = prepare_bootstrap(&root);
+    let include_dir = &bootstrap_dir;
+    let archive = bootstrap_dir.join(ARCHIVE_NAME);
+    assert!(
+        archive.is_file() && include_dir.join(INCLUDE_NAME).is_file(),
+        "prepare_bootstrap.py did not produce {ARCHIVE_NAME} and {INCLUDE_NAME} in {}",
+        bootstrap_dir.display()
+    );
+
+    std::fs::create_dir_all(&output).unwrap();
+
+    // libtermux.so: PTY and child ownership JNI (com.termux.process.JNI).
+    link(
+        &clang,
+        &output.join("libtermux.so"),
+        &["-shared".into(), cpp.join("termux.c")],
+        &[],
+    );
+
+    // libtermux-bootstrap.so: embedded bootstrap archive plus TermuxInstaller.getZip.
+    link(
+        &clang,
+        &output.join("libtermux-bootstrap.so"),
+        &[
+            "-shared".into(),
+            cpp.join("termux-bootstrap.c"),
+            cpp.join("termux-bootstrap-zip.S"),
+        ],
+        &[format!("-I{}", include_dir.display())],
+    );
+
+    // libtermux-api-client.so: PIE executable installed under a JNI library name.
+    link(
+        &clang,
+        &output.join("libtermux-api-client.so"),
+        &[
+            "-fPIE".into(),
+            "-pie".into(),
+            "-pthread".into(),
+            cpp.join("termux-api.c"),
+        ],
+        &[],
+    );
+}
+
+fn ndk_clang() -> PathBuf {
+    let ndk = env::var_os("ANDROID_NDK_HOME")
+        .or_else(|| env::var_os("ANDROID_NDK_ROOT"))
+        .map(PathBuf::from)
+        .expect("set ANDROID_NDK_HOME to the Android NDK directory");
+    let host = env::var("HOST").unwrap_or_default();
+    let tag = if host.contains("linux") || cfg!(target_os = "linux") {
+        "linux-x86_64"
+    } else if host.contains("darwin") || cfg!(target_os = "macos") {
+        "darwin-x86_64"
+    } else if host.contains("windows") || cfg!(target_os = "windows") {
+        "windows-x86_64"
+    } else {
+        panic!("unsupported host for the Android NDK: {host}");
+    };
+    let bin = ndk.join("toolchains/llvm/prebuilt").join(tag).join("bin");
+    let clang = bin.join(format!("aarch64-linux-android{NATIVE_API}-clang"));
+    assert!(clang.is_file(), "missing NDK clang: {}", clang.display());
+    clang
+}
+
+fn prepare_bootstrap(root: &Path) -> PathBuf {
+    let cache = root.join("target/android-bootstrap");
+    let script = root.join("scripts/prepare_bootstrap.py");
+    let output = Command::new("python3")
+        .arg(&script)
+        .arg(&cache)
+        .output()
+        .unwrap_or_else(|error| panic!("failed to run {}: {error}", script.display()));
+    assert!(
+        output.status.success(),
+        "{} failed:\n{}{}",
+        script.display(),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    cache
+}
+
+fn link(clang: &Path, output: &Path, inputs: &[PathBuf], extra: &[String]) {
+    let mut command = Command::new(clang);
+    command.args(NATIVE_CFLAGS);
+    command.args(NATIVE_LDFLAGS);
+    command.args(extra);
+    command.args(inputs);
+    command.arg("-o").arg(output);
+    let status = command
+        .status()
+        .unwrap_or_else(|error| panic!("failed to run {command:?}: {error}"));
+    assert!(status.success(), "{command:?} returned {status}");
+}

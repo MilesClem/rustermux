@@ -15,25 +15,32 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - uses: gradle/actions/wrapper-validation@v6
-      - name: Read build versions
+      - name: Read pinned toolchain
         id: versions
         shell: bash
-        run: sed -nE '/^(javaHostVersion|compileSdkVersion|buildToolsVersion|ndkVersion)=/p' gradle.properties >> "$GITHUB_OUTPUT"
+        run: |
+          read -r build_tools ndk compile_sdk <<< \
+            "$(python3 scripts/native_toolchain.py build_tools ndk compile_sdk)"
+          rust_version="$(sed -nE 's/^channel = "([^"]+)"$/\1/p' rust-toolchain.toml)"
+          printf 'build_tools=%s\nndk=%s\ncompile_sdk=%s\nrust=%s\n' \
+            "$build_tools" "$ndk" "$compile_sdk" "$rust_version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: ${{ steps.versions.outputs.javaHostVersion }}
-      - uses: gradle/actions/setup-gradle@v6
+          java-version: "25"
       - name: Install and test the pinned Rust toolchain
         shell: bash
         run: |
-          rust_version="$(sed -nE 's/^channel = "([^"]+)"$/\1/p' rust-toolchain.toml)"
-          rustup toolchain install "$rust_version" --profile minimal --component clippy --component rustfmt --target aarch64-linux-android
+          rustup toolchain install "${{ steps.versions.outputs.rust }}" --profile minimal \
+            --component clippy --component rustfmt --target aarch64-linux-android
           rustc --version
           cargo fmt --all --check
           cargo clippy --workspace --locked --all-targets -- -D warnings
           cargo test --workspace --locked
+      - name: Install cargo-apk2
+        shell: bash
+        run: |
+          cargo install cargo-apk2 --version 1.5.0 --locked
       - name: Install pinned Android SDK tools and packages
         shell: bash
         run: |
@@ -49,56 +56,32 @@ jobs:
           sdkmanager="$sdk/cmdline-tools/19.0/bin/sdkmanager"
           (set +o pipefail; yes 2>/dev/null | "$sdkmanager" --sdk_root="$sdk" --licenses >/dev/null)
           "$sdkmanager" --sdk_root="$sdk" --install \
-            'platforms;android-${{ steps.versions.outputs.compileSdkVersion }}' \
-            'build-tools;${{ steps.versions.outputs.buildToolsVersion }}' \
-            'ndk;${{ steps.versions.outputs.ndkVersion }}'
+            'platforms;android-${{ steps.versions.outputs.compile_sdk }}' \
+            'build-tools;${{ steps.versions.outputs.build_tools }}' \
+            'ndk;${{ steps.versions.outputs.ndk }}'
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
-      - name: Build, test, and lint Release
-        shell: bash
-        run: |
-          log="$RUNNER_TEMP/rustermux-release.log"
-          central=()
-          for attempt in 1 2 3; do
-            if ./gradlew --console=plain --configuration-cache "${central[@]}" clean :app:stageReleaseApk :app:testReleaseUnitTest :termux-shared:testReleaseUnitTest :terminal-emulator:testReleaseUnitTest :process-core:testReleaseUnitTest lintRelease :termux-shared:assembleReleaseAndroidTest 2>&1 | tee "$log"; then
-              exit 0
-            else
-              result=$?
-            fi
-            if (( attempt == 3 )) || ! grep -Eq 'repo(\.maven\.apache\.org|1\.maven\.org).*Received status code 429' "$log"; then
-              break
-            fi
-            central=(-PcentralAlternate=true)
-            printf 'Maven Central rate limited the build. Retrying on its alternate endpoint in %d seconds.\n' "$((attempt * 30))"
-            sleep "$((attempt * 30))"
-          done
-          python3 - "$log" <<'PYTHON'
-          from pathlib import Path
-          import sys
-          from xml.etree import ElementTree
-
-          log = Path(sys.argv[1]).read_text(errors="replace")
-          _, marker, reason = log.partition("* What went wrong:")
-          message = reason.partition("* Try:")[0].strip() if marker else "\n".join(log.splitlines()[-20:])
-          for report in Path(".").glob("*/build/test-results/testReleaseUnitTest/TEST-*.xml"):
-              for test in ElementTree.parse(report).getroot().findall("testcase"):
-                  failure = test.find("failure")
-                  if failure is not None:
-                      message += f"\n{test.attrib['name']}: {failure.get('message', 'Test failed')}"
-          message = message[:4000].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print(f"::error title=Release validation failed::{message}")
-          PYTHON
-          exit "$result"
-      - name: Test native transports on Linux
-        env:
-          RUSTERMUX_HOST_LIBRARY: ${{ github.workspace }}/build/generated/rust-host/librustermux.so
-        run: python3 tools/test_api_transport.py
-      - name: Verify the ARM64 Release APK
+      - name: Build and verify the ARM64 Release APK
         id: verify
         shell: bash
         run: |
-          apk=app/build/verified/rustermux-arm64-release.apk
-          python3 tools/verify_apk.py "$apk"
-          printf 'apk=%s\n' "$apk" >> "$GITHUB_OUTPUT"
+          # cargo-apk2 always signs the release profile; the ephemeral key only
+          # packages the APK and is replaced by apksigner with this CI certificate.
+          keystore="$RUNNER_TEMP/ci-release.p12"
+          keytool -genkeypair -keystore "$keystore" -storetype PKCS12 \
+            -storepass ci-packaging -keypass ci-packaging -alias ci-release -keyalg RSA \
+            -keysize 2048 -validity 1 -dname "CN=Rustermux CI Release" >/dev/null 2>&1
+          export RUSTERMUX_KEYSTORE="$keystore" \
+            RUSTERMUX_KEYSTORE_PASSWORD=ci-packaging \
+            RUSTERMUX_KEY_ALIAS=ci-release \
+            RUSTERMUX_KEY_PASSWORD=ci-packaging
+          scripts/build-apk.sh release 2>&1 | tee "$RUNNER_TEMP/rustermux-release.log"
+          printf 'apk=%s\n' "$PWD/dist/rustermux-arm64-release.apk" >> "$GITHUB_OUTPUT"
+      - name: Test native transports on Linux
+        env:
+          RUSTERMUX_HOST_LIBRARY: ${{ github.workspace }}/target/release/librustermux.so
+        run: |
+          cargo build --locked --release -p rustermux
+          python3 scripts/test_api_transport.py
       - uses: actions/upload-artifact@v6
         with:
           name: rustermux-arm64-release

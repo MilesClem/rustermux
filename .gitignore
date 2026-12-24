@@ -14,8 +14,9 @@ release/
 # Local configuration file (sdk path, etc)
 local.properties
 
-# Gradle generated files
-.gradle/
+# cargo-apk2 build outputs
+/dist/
+/app/native-libs/
 
 # Signing files
 .signing/
