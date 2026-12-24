@@ -6,6 +6,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use crate::control::PackageRecord;
 use crate::deb;
@@ -55,7 +56,7 @@ pub fn install_transaction(
     let staging = staging_for(prefix);
     fs::create_dir_all(&staging).map_err(|e| InstallError(e.to_string()))?;
 
-    let mut installed: Vec<(PackageRecord, Vec<String>)> = Vec::new();
+    let mut installed: Vec<(deb::Deb, Vec<String>)> = Vec::new();
     for install in &tx.install {
         let record = index
             .iter()
@@ -82,17 +83,53 @@ pub fn install_transaction(
         let package = deb::parse(&bytes).map_err(|e| InstallError(e.to_string()))?;
         let files = deb::extract_data(&package.data, package.data_compression, &staging)
             .map_err(|e| InstallError(e.to_string()))?;
-        installed.push((package.control, files));
+        installed.push((package, files));
     }
 
     publish(&staging, prefix)?;
 
-    // Update the status database and the per-package file lists.
+    // Write maintainer scripts and per-package file lists into the database.
+    let info_dir = prefix.join("var/lib/dpkg/info");
+    fs::create_dir_all(&info_dir).map_err(|e| InstallError(e.to_string()))?;
+    let prefix_str = prefix.to_string_lossy().into_owned();
+    for (package, files) in &installed {
+        let name = package.control.name().unwrap_or_default();
+        for (script, bytes) in &package.control_files {
+            if matches!(
+                script.as_str(),
+                "preinst" | "postinst" | "prerm" | "postrm" | "conffiles" | "md5sums"
+            ) {
+                // Re-root the Termux prefix in script shebangs and paths.
+                let text = String::from_utf8_lossy(bytes);
+                let text = text.replace(crate::unpack::TERMUX_ABSOLUTE_ROOT, &prefix_str);
+                fs::write(info_dir.join(format!("{name}.{script}")), text)
+                    .map_err(|e| InstallError(e.to_string()))?;
+            }
+        }
+        let mut list = files.join("\n");
+        list.push('\n');
+        fs::write(info_dir.join(format!("{name}.list")), list)
+            .map_err(|e| InstallError(e.to_string()))?;
+    }
+
+    // Run maintainer scripts for every newly installed/upgraded package.
+    for (package, _) in &installed {
+        let name = package.control.name().unwrap_or_default();
+        let version = package.control.field("Version").unwrap_or_default();
+        if package.control_files.contains_key("preinst") {
+            run_maintainer_script(prefix, "preinst", name, version, "install", None)?;
+        }
+        if package.control_files.contains_key("postinst") {
+            run_maintainer_script(prefix, "postinst", name, version, "configure", None)?;
+        }
+    }
+
+    // Update the status database.
     let status_file = prefix.join("var/lib/dpkg/status");
     let existing = fs::read_to_string(&status_file).unwrap_or_default();
     let records: Vec<(&PackageRecord, &str)> = installed
         .iter()
-        .map(|(record, _)| (record, "install ok installed"))
+        .map(|(package, _)| (&package.control, "install ok installed"))
         .collect();
     let updated = update_status(&existing, &records);
     if let Some(dir) = status_file.parent() {
@@ -100,16 +137,69 @@ pub fn install_transaction(
     }
     fs::write(&status_file, updated).map_err(|e| InstallError(e.to_string()))?;
 
-    let info_dir = prefix.join("var/lib/dpkg/info");
-    fs::create_dir_all(&info_dir).map_err(|e| InstallError(e.to_string()))?;
-    for (record, files) in &installed {
-        let name = record.name().unwrap_or_default();
-        let mut list = files.join("\n");
-        list.push('\n');
-        fs::write(info_dir.join(format!("{name}.list")), list)
-            .map_err(|e| InstallError(e.to_string()))?;
+    Ok(())
+}
+
+/// Run one maintainer script from the database directory.
+fn run_maintainer_script(
+    prefix: &Path,
+    script_name: &str,
+    package: &str,
+    version: &str,
+    action: &str,
+    old_version: Option<&str>,
+) -> Result<(), InstallError> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let script_path = prefix
+        .join("var/lib/dpkg/info")
+        .join(format!("{package}.{script_name}"));
+    if !script_path.is_file() {
+        return Ok(());
+    }
+    let _ = fs::set_permissions(&script_path, fs::Permissions::from_mode(0o755));
+
+    let shell = prefix.join("bin/sh");
+    let shell = if shell.is_file() {
+        shell
+    } else {
+        PathBuf::from("/bin/sh")
+    };
+    let mut arguments = vec![script_name.to_string(), action.to_string()];
+    if let Some(old) = old_version {
+        arguments.push(old.to_string());
     }
 
+    let status = Command::new(&shell)
+        .arg(&script_path)
+        .args(&arguments)
+        .current_dir(prefix)
+        .env(
+            "PATH",
+            format!(
+                "{}/bin:{}/bin/applets:/system/bin:/system/xbin",
+                prefix.display(),
+                prefix.display()
+            ),
+        )
+        .env("TERMUX_PREFIX", prefix)
+        .env("PREFIX", prefix)
+        .env("HOME", prefix.join("home"))
+        .env("TMPDIR", prefix.join("tmp"))
+        .env("LANG", "en_US.UTF-8")
+        .env("DPKG_MAINTSCRIPT_NAME", script_name)
+        .env("DPKG_MAINTSCRIPT_PACKAGE", package)
+        .env("DPKG_MAINTSCRIPT_VERSION", version)
+        .env("DPKG_ROOT", "")
+        .status()
+        .map_err(|e| InstallError(e.to_string()))?;
+
+    if !status.success() {
+        return Err(InstallError(format!(
+            "{package} 的 {script_name} 退出码 {}",
+            status.code().unwrap_or(-1)
+        )));
+    }
     Ok(())
 }
 

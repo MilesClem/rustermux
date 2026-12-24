@@ -49,9 +49,9 @@ remove them. Status: Done / Partial / Todo.
 | Dependency resolution (remove/upgrade) | `libapt-pkg` solver | Partial | `resolve_remove` (reverse-dep check) and `resolve_upgrade` implemented |
 | Unpack `data.tar.*` | `dpkg --unpack` | Done | `unpack::extract` with prefix re-root |
 | Staged install + rename rollback | `dpkg` atomic install | Partial | `transaction::install_deb` uses staging + rename for one package |
-| Maintainer scripts order | `preinst/postinst/prerm/postrm` | Todo | |
+| Maintainer scripts order | `preinst/postinst/prerm/postrm` | Partial | new-install `preinst install` + `postinst configure` run with prefix re-rooting; remove/upgrade script order pending |
 | Triggers | `dpkg-trigger` | Todo | |
-| Locking | `/var/lib/dpkg/lock` | Todo | |
+| Locking | `/var/lib/dpkg/lock` | Done | `lock::Lock` flock at `var/lib/pala/lock` (pacman `db.lck` style) |
 | `--configure -a` recovery | `dpkg --configure -a` | Todo | |
 | `--fix-broken` | `apt --fix-broken` | Todo | |
 

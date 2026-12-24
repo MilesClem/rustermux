@@ -1,5 +1,6 @@
 //! `.deb` package parsing: ar container plus `control.tar.*` and `data.tar.*`.
 
+use std::collections::HashMap;
 use std::io::{self, Read};
 
 use crate::ar;
@@ -16,6 +17,10 @@ pub struct Deb {
     pub data: Vec<u8>,
     /// The compression used for `data.tar.*`.
     pub data_compression: Compression,
+    /// Maintainer scripts and metadata from `control.tar.*`, keyed by their
+    /// `./`-stripped name (`preinst`, `postinst`, `prerm`, `postrm`,
+    /// `conffiles`, `md5sums`, ...).
+    pub control_files: HashMap<String, Vec<u8>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,12 +76,13 @@ pub fn parse(bytes: &[u8]) -> Result<Deb, DebError> {
 
     let control_compression = compression_of(&control.name);
     let control_tar = decompress(&control.data, control_compression).map_err(DebError::Io)?;
-    let control_record = extract_control(&control_tar)?;
+    let (control_record, control_files) = extract_control(&control_tar)?;
 
     Ok(Deb {
         control: control_record,
         data: data.data.clone(),
         data_compression: compression_of(&data.name),
+        control_files,
     })
 }
 
@@ -113,27 +119,33 @@ pub fn decompress(bytes: &[u8], compression: Compression) -> Result<Vec<u8>, Str
     }
 }
 
-fn extract_control(control_tar: &[u8]) -> Result<PackageRecord, DebError> {
+fn extract_control(
+    control_tar: &[u8],
+) -> Result<(PackageRecord, HashMap<String, Vec<u8>>), DebError> {
     let mut archive = tar::Archive::new(io::Cursor::new(control_tar));
+    let mut control: Option<PackageRecord> = None;
+    let mut files = HashMap::new();
     for entry in archive.entries().map_err(|e| DebError::Io(e.to_string()))? {
         let mut entry = entry.map_err(|e| DebError::Io(e.to_string()))?;
         let path = entry.path().map_err(|e| DebError::Io(e.to_string()))?;
-        let path = path.to_string_lossy();
-        let path = path.strip_prefix("./").unwrap_or(&path);
-        if path != "control" {
-            continue;
-        }
-        let mut text = String::new();
+        let name = path.to_string_lossy();
+        let name = name.strip_prefix("./").unwrap_or(&name).to_string();
+        let mut bytes = Vec::new();
         entry
-            .read_to_string(&mut text)
+            .read_to_end(&mut bytes)
             .map_err(|e| DebError::Io(e.to_string()))?;
-        let paragraph = deb822::parse(&text)
-            .into_iter()
-            .next()
-            .ok_or(DebError::InvalidControl)?;
-        return Ok(PackageRecord::from_paragraph(paragraph));
+        if name == "control" {
+            let text = String::from_utf8_lossy(&bytes);
+            let paragraph = deb822::parse(&text)
+                .into_iter()
+                .next()
+                .ok_or(DebError::InvalidControl)?;
+            control = Some(PackageRecord::from_paragraph(paragraph));
+        }
+        files.insert(name, bytes);
     }
-    Err(DebError::InvalidControl)
+    let control = control.ok_or(DebError::InvalidControl)?;
+    Ok((control, files))
 }
 
 /// Extract the `data.tar.*` member into `dest`.

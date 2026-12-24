@@ -20,6 +20,14 @@ fn parses_real_control() {
 }
 
 #[test]
+fn extracts_maintainer_scripts() {
+    let package = deb::parse(TERMUX_TOOLS).unwrap();
+    assert!(package.control_files.contains_key("preinst"));
+    assert!(package.control_files.contains_key("conffiles"));
+    assert!(package.control_files.contains_key("control"));
+}
+
+#[test]
 fn extracts_real_data_payload() {
     let package = deb::parse(TERMUX_TOOLS).unwrap();
     let dir = tempfile::tempdir().unwrap();

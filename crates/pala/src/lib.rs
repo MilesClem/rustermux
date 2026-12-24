@@ -11,6 +11,7 @@ pub mod deb;
 pub mod deb822;
 pub mod dependency;
 pub mod download;
+pub mod lock;
 pub mod repo;
 pub mod solver;
 pub mod transaction;

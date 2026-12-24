@@ -860,6 +860,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "lzma-rs",
+ "rustix",
  "rustls",
  "sha2",
  "tar",
