@@ -41,7 +41,7 @@ import static dev.milesarch.rustermux.shared.termux.TermuxConstants.TERMUX_PREFI
 import static dev.milesarch.rustermux.shared.termux.TermuxConstants.TERMUX_PREFIX_DIR_PATH;
 import static dev.milesarch.rustermux.shared.termux.TermuxConstants.TERMUX_STAGING_PREFIX_DIR;
 
-/** Installs the packaged APT bootstrap using a staging directory. */
+/** Installs the packaged bootstrap using a staging directory. */
 final class TermuxInstaller {
 
     private static final String LOG_TAG = "TermuxInstaller";

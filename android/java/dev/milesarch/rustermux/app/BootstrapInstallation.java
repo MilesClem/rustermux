@@ -28,7 +28,7 @@ import java.util.zip.CheckedInputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/** Detects the APT bootstrap and publishes a fully extracted prefix in one rename. */
+/** Detects the packaged bootstrap and publishes a fully extracted prefix in one rename. */
 final class BootstrapInstallation {
 
     private static final long MAX_EXPANDED_BYTES = 512L * 1024 * 1024;
@@ -225,8 +225,7 @@ final class BootstrapInstallation {
             verifyEntry(entry, input);
         }
         String name = entry.getName();
-        if (name.startsWith("bin/") || name.startsWith("libexec/")
-            || name.equals("lib/apt/apt-helper") || name.startsWith("lib/apt/methods/")) {
+        if (name.startsWith("bin/") || name.startsWith("libexec/")) {
             Files.setPosixFilePermissions(destination, PosixFilePermissions.fromString("rwx------"));
         }
     }

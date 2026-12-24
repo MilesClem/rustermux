@@ -17,7 +17,7 @@ itself, resolves dependencies in Rust, and unpacks `data.tar.*` directly.
 4. Unpack packages and maintain a local database without `dpkg`.
 5. Provide a nala-style frontend (grouped transaction preview, progress,
    colored output, interactive search) and keep a `pkg`-compatible CLI surface.
-6. Eventually remove `apt`/`dpkg` from the bootstrap entirely.
+6. Remove `apt`/`dpkg` from the bootstrap entirely — **done**; `pala` ships in the APK.
 
 ## Non-goals
 
@@ -122,10 +122,9 @@ filesystem/network logic of its own.
 
 ## Migration and compatibility
 
-- `apt`/`dpkg` stay in the bootstrap until `pala` reaches parity; `pkg` is
-  already removed.
-- The local database starts as a `var/lib/dpkg/status`-compatible deb822 file
-  so `dpkg-query` and tooling keep working during the transition.
+- `apt`/`dpkg` are removed from the bootstrap; `pkg` is already removed too.
+- The local database is a `var/lib/dpkg/status`-compatible deb822 file so
+  existing tooling and pala's own dpkg-compatible entry points interoperate.
 - Sixel, OSC 52 and other terminal features are unrelated to package
   management; see `MIGRATION_FROM_RUSERBOX.md` for those.
 

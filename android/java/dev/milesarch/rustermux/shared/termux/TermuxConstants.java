@@ -185,7 +185,7 @@ public final class TermuxConstants {
         /** Termux apps directory path */
         public static final String APPS_DIR_PATH = TERMUX_APPS_DIR_PATH + "/" + TERMUX_PACKAGE_NAME; // Default: "/data/data/dev.milesarch.rustermux/files/apps/dev.milesarch.rustermux"
 
-        /** Bundled API command wrappers are installed independently of apt-managed files. */
+        /** Bundled API command wrappers are installed independently of pala-managed files. */
         public static final String API_COMMANDS_DIR_PATH = APPS_DIR_PATH + "/termux-api";
 
         /** termux-am socket file path */

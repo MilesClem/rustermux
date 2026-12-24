@@ -10,7 +10,8 @@ shebangs, the SYMLINKS manifest and configuration files. Rustermux installs at
 * re-prefixes text files and rewrites the absolute ELF RUNPATH/RPATH to the
   relative ``$ORIGIN/../lib`` (shorter, so it fits in the existing DT_STRTAB).
 
-apt/dpkg stay for now; ``pala`` replaces them later.
+apt/dpkg are removed; ``pala`` (packaged in the APK as ``libpala.so``) is the
+package manager and installs to ``$PREFIX/bin/pala`` on first launch.
 """
 
 import argparse

@@ -1,9 +1,9 @@
 # pala ↔ apt/dpkg parity checklist
 
 `pala` replaces `apt` (the frontend and `libapt-pkg` resolver) and `dpkg` (the
-unpacker and package database). `apt`/`dpkg` stay in the bootstrap until every
-item below that Rustermux needs is **Done** and verified; only then do we
-remove them. Status: Done / Partial / Todo.
+unpacker and package database). `apt`/`dpkg` are already removed from the
+bootstrap; the table tracks parity for the capabilities Rustermux still needs.
+Status: Done / Partial / Todo.
 
 ## Repository management
 
