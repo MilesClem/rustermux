@@ -23,8 +23,26 @@ cd -- "$repo_dir"
 
 toolchain="$(python3 scripts/native_toolchain.py build_tools ndk abi min_sdk)"
 read -r build_tools ndk_version android_abi min_sdk <<< "$toolchain"
-export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$ANDROID_HOME/ndk/$ndk_version}}"
-export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+
+# The pinned NDK under the SDK directory wins over inherited ANDROID_NDK_*
+# variables: hosted runners preinstall another NDK and export it globally.
+pinned_ndk="$ANDROID_HOME/ndk/$ndk_version"
+if [ -d "$pinned_ndk" ]; then
+    ANDROID_NDK_HOME="$pinned_ndk"
+else
+    ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+fi
+if [ -z "$ANDROID_NDK_HOME" ] || [ ! -d "$ANDROID_NDK_HOME" ]; then
+    echo "Missing Android NDK $ndk_version. Install it into $pinned_ndk or set ANDROID_NDK_HOME." >&2
+    exit 1
+fi
+installed_ndk="$(sed -n 's/^Pkg.Revision[[:space:]]*=[[:space:]]*//p' "$ANDROID_NDK_HOME/source.properties" 2>/dev/null || true)"
+if [ -n "$installed_ndk" ] && [ "$installed_ndk" != "$ndk_version" ]; then
+    echo "Android NDK revision mismatch: $ANDROID_NDK_HOME is $installed_ndk, android/toolchain.toml pins $ndk_version." >&2
+    exit 1
+fi
+export ANDROID_NDK_HOME ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+echo "Using Android NDK $ndk_version at $ANDROID_NDK_HOME"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/build-tools/$build_tools:$PATH"
 
 case "${1:-debug}" in

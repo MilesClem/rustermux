@@ -59,7 +59,20 @@ jobs:
             'platforms;android-${{ steps.versions.outputs.compile_sdk }}' \
             'build-tools;${{ steps.versions.outputs.build_tools }}' \
             'ndk;${{ steps.versions.outputs.ndk }}'
-          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          # Keep the NDK ARM64-only: drop every other ABI sysroot and clang
+          # wrapper this project never targets.
+          ndk_root="$sdk/ndk/${{ steps.versions.outputs.ndk }}"
+          ndk_bin="$ndk_root/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          ndk_sysroot="$ndk_root/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib"
+          for abi in arm-linux-androideabi i686-linux-android riscv64-linux-android x86_64-linux-android; do
+            rm -rf "$ndk_sysroot/$abi"
+          done
+          for prefix in armv7a-linux-androideabi i686-linux-android riscv64-linux-android x86_64-linux-android; do
+            rm -f "$ndk_bin/$prefix"*-clang "$ndk_bin/$prefix"*-clang++
+          done
+          # Override the runner image's preinstalled SDK and NDK variables.
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\nANDROID_NDK_HOME=%s\nANDROID_NDK_ROOT=%s\n' \
+            "$sdk" "$sdk" "$ndk_root" "$ndk_root" >> "$GITHUB_ENV"
       - name: Build and verify the ARM64 Release APK
         id: verify
         shell: bash
