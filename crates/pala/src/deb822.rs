@@ -30,6 +30,26 @@ impl Paragraph {
             .iter()
             .map(|(field, value)| (field.as_str(), value.as_str()))
     }
+
+    /// Render the paragraph back to deb822 text (no trailing blank line).
+    pub fn render(&self) -> String {
+        let mut out = String::new();
+        for (field, value) in &self.fields {
+            out.push_str(field);
+            out.push_str(": ");
+            let mut lines = value.split('\n');
+            if let Some(first) = lines.next() {
+                out.push_str(first);
+                out.push('\n');
+            }
+            for continuation in lines {
+                out.push(' ');
+                out.push_str(continuation);
+                out.push('\n');
+            }
+        }
+        out
+    }
 }
 
 /// Parse a deb822 document into paragraphs.
@@ -67,9 +87,11 @@ pub fn parse(input: &str) -> Vec<Paragraph> {
 
         match line.split_once(':') {
             Some((name, value)) => {
-                let name = name.trim().to_ascii_lowercase();
+                // Keep the original field spelling so `render` round-trips
+                // `Packages`/`status`; lookups are case-insensitive.
+                let name = name.trim();
                 let value = value.trim_start();
-                pending = Some((name, value.to_string()));
+                pending = Some((name.to_string(), value.to_string()));
             }
             None => {
                 // A malformed line without a colon: treat as a continuation of

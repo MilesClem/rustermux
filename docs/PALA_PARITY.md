@@ -12,7 +12,7 @@ remove them. Status: Done / Partial / Todo.
 | `sources.list` parsing | `apt-get update` sources | Todo | parse `deb <url> <suite> <component...>` |
 | `Release` checksum list | `apt` verifies `Release` | Done | `repo::parse_release` |
 | `Packages` index (plain) | `apt` reads `Packages` | Done | `repo::parse_packages` + `deb822` |
-| `Packages.gz` | gzip index | Partial | `deb::decompress` supports gz; no downloader yet |
+| `Packages.gz` | gzip index | Partial | gzip decode done; downloader in `download::get` |
 | `Packages.bz2` | bzip2 index | Todo | optional |
 | `Packages.xz`/`.lz4`/`.zst` | compressed index | Partial | xz done; lz4/zst not linked |
 | `InRelease`/`Release.gpg` signature | GnuPG verify | Todo | reuse `termux-keyring` |
@@ -35,7 +35,7 @@ remove them. Status: Done / Partial / Todo.
 
 | Capability | dpkg equivalent | Status | Notes |
 | --- | --- | --- | --- |
-| Package state file | `var/lib/dpkg/status` | Todo | deb822 format already parsable |
+| Package state file | `var/lib/dpkg/status` | Partial | `db::Database` loads and queries it; `transaction::update_status` writes it |
 | Installed file metadata | `var/lib/dpkg/info/*.md5sums`, `.list` | Todo | needed for `dpkg -V` and removal |
 | Conffiles | `dpkg` conffile handling | Todo | preserve user edits on upgrade |
 | Alternatives | `update-alternatives` | Todo | `libalternatives`/`etc/alternatives` |
@@ -44,11 +44,11 @@ remove them. Status: Done / Partial / Todo.
 
 | Capability | apt/dpkg equivalent | Status | Notes |
 | --- | --- | --- | --- |
-| Download + verify `.deb` (SHA256) | `apt` acquire | Partial | `repo::sha256` done; downloader Todo |
-| Dependency resolution (install) | `libapt-pkg` solver | Todo | `dependency` primitives ready |
+| Download + verify `.deb` (SHA256) | `apt` acquire | Partial | `download::get_verified` over HTTPS with SHA-256 |
+| Dependency resolution (install) | `libapt-pkg` solver | Partial | `solver::resolve_install` walks Depends/Pre-Depends, matches versions and Provides |
 | Dependency resolution (remove/upgrade) | `libapt-pkg` solver | Todo | |
 | Unpack `data.tar.*` | `dpkg --unpack` | Done | `unpack::extract` with prefix re-root |
-| Staged install + rename rollback | `dpkg` atomic install | Todo | mirror `BootstrapInstallation` |
+| Staged install + rename rollback | `dpkg` atomic install | Partial | `transaction::install_deb` uses staging + rename for one package |
 | Maintainer scripts order | `preinst/postinst/prerm/postrm` | Todo | |
 | Triggers | `dpkg-trigger` | Todo | |
 | Locking | `/var/lib/dpkg/lock` | Todo | |
