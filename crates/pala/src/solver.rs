@@ -122,6 +122,70 @@ impl Solver {
         Ok(transaction)
     }
 
+    /// Resolve removing `package`, refusing when other installed packages
+    /// still depend on it.
+    pub fn resolve_remove(&self, package: &str) -> Result<Transaction, SolveError> {
+        let provider = self
+            .db
+            .provider_of(package)
+            .ok_or_else(|| SolveError::NoCandidate(package.to_string()))?;
+        let name = provider.name.clone();
+        let reverse = self.reverse_dependencies(&name);
+        if !reverse.is_empty() {
+            return Err(SolveError::UnsatisfiableDependency {
+                package: name,
+                dependency: format!("仍被依赖: {}", reverse.join(", ")),
+            });
+        }
+        let mut transaction = Transaction::default();
+        transaction.remove.push(name);
+        Ok(transaction)
+    }
+
+    /// Resolve upgrading every installed package that has a newer candidate.
+    pub fn resolve_upgrade(&self) -> Result<Transaction, SolveError> {
+        let mut transaction = Transaction::default();
+        for package in self.db.iter() {
+            if package.status != crate::db::PackageStatus::Installed {
+                continue;
+            }
+            let Some(candidate) = self.candidate(&package.name) else {
+                continue;
+            };
+            let Ok(version) = candidate.version() else {
+                continue;
+            };
+            if version.compare(&package.version).is_gt() {
+                transaction.install.push(Install {
+                    name: package.name.clone(),
+                    version,
+                    from: Some(package.version.clone()),
+                    automatic: false,
+                });
+            }
+        }
+        Ok(transaction)
+    }
+
+    /// Installed packages whose hard dependencies reference `name`.
+    fn reverse_dependencies(&self, name: &str) -> Vec<String> {
+        let mut reverse = Vec::new();
+        for package in self.db.iter() {
+            if package.status != crate::db::PackageStatus::Installed {
+                continue;
+            }
+            let mut hard = package
+                .pre_depends
+                .iter()
+                .chain(package.depends.iter())
+                .flatten();
+            if hard.any(|group| group.iter().any(|d| d.name == name)) {
+                reverse.push(package.name.clone());
+            }
+        }
+        reverse
+    }
+
     fn enqueue(
         &self,
         name: &str,
@@ -326,5 +390,73 @@ mod tests {
         let list = dependency::parse_list("a, b (>= 1) | c").unwrap();
         assert_eq!(list.len(), 2);
         assert_eq!(list[1].len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod remove_upgrade_tests {
+    use super::*;
+    use crate::deb822;
+
+    fn rec(package: &str, version: &str, depends: &str) -> PackageRecord {
+        let mut text = format!("Package: {package}\nVersion: {version}\nArchitecture: aarch64\n");
+        if !depends.is_empty() {
+            text.push_str(&format!("Depends: {depends}\n"));
+        }
+        PackageRecord::from_paragraph(deb822::parse(&text).remove(0))
+    }
+
+    fn status(package: &str, version: &str, depends: &str) -> String {
+        let mut text = format!(
+            "Package: {package}\nStatus: install ok installed\nVersion: {version}\nArchitecture: aarch64\n"
+        );
+        if !depends.is_empty() {
+            text.push_str(&format!("Depends: {depends}\n"));
+        }
+        format!("{text}\n")
+    }
+
+    #[test]
+    fn removes_an_installed_package() {
+        let index = [rec("a", "1.0", "")];
+        let db = Database::from_status(&status("a", "1.0", "")).unwrap();
+        let solver = Solver::new(&index, db);
+        let tx = solver.resolve_remove("a").unwrap();
+        assert_eq!(tx.remove, ["a"]);
+        assert!(tx.install.is_empty());
+    }
+
+    #[test]
+    fn refuses_removing_a_dependency() {
+        let index = [];
+        let db = Database::from_status(&format!(
+            "{}{}",
+            status("a", "1.0", ""),
+            status("b", "1.0", "a")
+        ))
+        .unwrap();
+        let solver = Solver::new(&index, db);
+        assert!(solver.resolve_remove("a").is_err());
+    }
+
+    #[test]
+    fn upgrades_outdated_packages() {
+        let index = [rec("a", "2.0", ""), rec("b", "1.0", "")];
+        let db = Database::from_status(&status("a", "1.0", "")).unwrap();
+        let solver = Solver::new(&index, db);
+        let tx = solver.resolve_upgrade().unwrap();
+        assert_eq!(tx.install.len(), 1);
+        assert_eq!(tx.install[0].name, "a");
+        assert_eq!(tx.install[0].version.upstream, "2.0");
+        assert_eq!(tx.install[0].from.as_ref().unwrap().upstream, "1.0");
+    }
+
+    #[test]
+    fn upgrade_skips_current_versions() {
+        let index = [rec("a", "1.0", "")];
+        let db = Database::from_status(&status("a", "1.0", "")).unwrap();
+        let solver = Solver::new(&index, db);
+        let tx = solver.resolve_upgrade().unwrap();
+        assert!(tx.install.is_empty());
     }
 }

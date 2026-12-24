@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use crate::control::PackageRecord;
 use crate::deb;
 use crate::deb822;
+use crate::download;
+use crate::solver::Transaction;
 
 #[derive(Clone, Debug)]
 pub struct InstallError(pub String);
@@ -37,21 +39,95 @@ pub fn install_deb(deb_bytes: &[u8], prefix: &Path) -> Result<PackageRecord, Ins
     }
 
     // Publish atomically; a previous broken install is replaced.
+    publish(&staging, prefix)?;
+
+    Ok(package.control)
+}
+
+/// Install a resolved transaction: download every `.deb`, unpack into one
+/// staging directory, publish it atomically and update the local database.
+pub fn install_transaction(
+    tx: &Transaction,
+    index: &[PackageRecord],
+    base_url: &str,
+    prefix: &Path,
+) -> Result<(), InstallError> {
+    let staging = staging_for(prefix);
+    fs::create_dir_all(&staging).map_err(|e| InstallError(e.to_string()))?;
+
+    let mut installed: Vec<(PackageRecord, Vec<String>)> = Vec::new();
+    for install in &tx.install {
+        let record = index
+            .iter()
+            .find(|r| {
+                r.name() == Some(install.name.as_str())
+                    && r.version().map(|v| v == install.version).unwrap_or(false)
+            })
+            .ok_or_else(|| {
+                InstallError(format!(
+                    "index 中缺少 {} {}",
+                    install.name, install.version.upstream
+                ))
+            })?;
+        let filename = record
+            .filename()
+            .ok_or_else(|| InstallError(format!("{} 缺少 Filename", install.name)))?;
+        let url = format!("{base_url}/{filename}");
+        let bytes = match record.sha256() {
+            Some(sha) => {
+                download::get_verified(&url, sha).map_err(|e| InstallError(e.to_string()))?
+            }
+            None => download::get(&url).map_err(|e| InstallError(e.to_string()))?,
+        };
+        let package = deb::parse(&bytes).map_err(|e| InstallError(e.to_string()))?;
+        let files = deb::extract_data(&package.data, package.data_compression, &staging)
+            .map_err(|e| InstallError(e.to_string()))?;
+        installed.push((package.control, files));
+    }
+
+    publish(&staging, prefix)?;
+
+    // Update the status database and the per-package file lists.
+    let status_file = prefix.join("var/lib/dpkg/status");
+    let existing = fs::read_to_string(&status_file).unwrap_or_default();
+    let records: Vec<(&PackageRecord, &str)> = installed
+        .iter()
+        .map(|(record, _)| (record, "install ok installed"))
+        .collect();
+    let updated = update_status(&existing, &records);
+    if let Some(dir) = status_file.parent() {
+        fs::create_dir_all(dir).map_err(|e| InstallError(e.to_string()))?;
+    }
+    fs::write(&status_file, updated).map_err(|e| InstallError(e.to_string()))?;
+
+    let info_dir = prefix.join("var/lib/dpkg/info");
+    fs::create_dir_all(&info_dir).map_err(|e| InstallError(e.to_string()))?;
+    for (record, files) in &installed {
+        let name = record.name().unwrap_or_default();
+        let mut list = files.join("\n");
+        list.push('\n');
+        fs::write(info_dir.join(format!("{name}.list")), list)
+            .map_err(|e| InstallError(e.to_string()))?;
+    }
+
+    Ok(())
+}
+
+fn publish(staging: &Path, prefix: &Path) -> Result<(), InstallError> {
     if prefix.exists() {
         let backup = prefix.with_extension("usr-old");
         let _ = fs::remove_dir_all(&backup);
         fs::rename(prefix, &backup).map_err(|e| InstallError(e.to_string()))?;
-        if let Err(e) = fs::rename(&staging, prefix) {
+        if let Err(e) = fs::rename(staging, prefix) {
             let _ = fs::rename(&backup, prefix);
             return Err(InstallError(e.to_string()));
         }
         let _ = fs::remove_dir_all(&backup);
-    } else if let Err(e) = fs::rename(&staging, prefix) {
-        let _ = fs::remove_dir_all(&staging);
+    } else if let Err(e) = fs::rename(staging, prefix) {
+        let _ = fs::remove_dir_all(staging);
         return Err(InstallError(e.to_string()));
     }
-
-    Ok(package.control)
+    Ok(())
 }
 
 fn staging_for(prefix: &Path) -> PathBuf {

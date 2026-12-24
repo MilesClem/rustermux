@@ -115,9 +115,12 @@ fn map_symlink_target(
 }
 
 /// Extract a raw tar byte stream, re-rooting the Termux prefix onto `dest`.
-pub fn extract(tar_bytes: &[u8], dest: &Path) -> Result<(), UnpackError> {
+///
+/// Returns the extracted file and symlink paths relative to `dest`.
+pub fn extract(tar_bytes: &[u8], dest: &Path) -> Result<Vec<String>, UnpackError> {
     let mut archive = tar::Archive::new(io::Cursor::new(tar_bytes));
     let entries = archive.entries().map_err(|e| unpack_error(e.to_string()))?;
+    let mut files = Vec::new();
 
     for entry in entries {
         let mut entry = entry.map_err(|e| unpack_error(e.to_string()))?;
@@ -130,6 +133,12 @@ pub fn extract(tar_bytes: &[u8], dest: &Path) -> Result<(), UnpackError> {
         let Some(path) = map_member(&raw_path, dest)? else {
             continue;
         };
+
+        if entry_type != EntryType::Directory
+            && let Ok(relative) = path.strip_prefix(dest)
+        {
+            files.push(relative.to_string_lossy().into_owned());
+        }
 
         match entry_type {
             EntryType::Directory => {
@@ -187,7 +196,7 @@ pub fn extract(tar_bytes: &[u8], dest: &Path) -> Result<(), UnpackError> {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(&path, fs::Permissions::from_mode(mode & 0o777));
     }
-    Ok(())
+    Ok(files)
 }
 
 #[cfg(test)]

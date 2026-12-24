@@ -23,7 +23,8 @@ fn parses_real_control() {
 fn extracts_real_data_payload() {
     let package = deb::parse(TERMUX_TOOLS).unwrap();
     let dir = tempfile::tempdir().unwrap();
-    deb::extract_data(&package.data, package.data_compression, dir.path()).unwrap();
+    let files = deb::extract_data(&package.data, package.data_compression, dir.path()).unwrap();
+    assert!(files.iter().any(|f| f == "bin/login"));
     // termux-tools ships the login/chsh/ping wrappers under bin/.
     assert!(dir.path().join("bin/login").is_file());
     assert!(dir.path().join("bin/chsh").is_file());

@@ -45,8 +45,8 @@ remove them. Status: Done / Partial / Todo.
 | Capability | apt/dpkg equivalent | Status | Notes |
 | --- | --- | --- | --- |
 | Download + verify `.deb` (SHA256) | `apt` acquire | Partial | `download::get_verified` over HTTPS with SHA-256 |
-| Dependency resolution (install) | `libapt-pkg` solver | Partial | `solver::resolve_install` walks Depends/Pre-Depends, matches versions and Provides |
-| Dependency resolution (remove/upgrade) | `libapt-pkg` solver | Todo | |
+| Dependency resolution (install) | `libapt-pkg` solver | Done | `solver::resolve_install` walks Depends/Pre-Depends, matches versions and Provides |
+| Dependency resolution (remove/upgrade) | `libapt-pkg` solver | Partial | `resolve_remove` (reverse-dep check) and `resolve_upgrade` implemented |
 | Unpack `data.tar.*` | `dpkg --unpack` | Done | `unpack::extract` with prefix re-root |
 | Staged install + rename rollback | `dpkg` atomic install | Partial | `transaction::install_deb` uses staging + rename for one package |
 | Maintainer scripts order | `preinst/postinst/prerm/postrm` | Todo | |
@@ -62,7 +62,7 @@ remove them. Status: Done / Partial / Todo.
 | `pala update` | `apt update` | Done | downloads and merges `Packages` indexes |
 | `pala search` | `apt-cache search` | Done | name/description substring |
 | `pala show` | `apt-cache show` | Done | |
-| `pala install` | `apt install` | Partial | resolves and prints the transaction; no download/unpack yet |
+| `pala install` | `apt install` | Partial | resolves, downloads, unpacks, publishes and writes status + info lists; no maintainer scripts yet |
 | `pala remove` / `purge` | `apt remove`/`purge` | Todo | |
 | `pala upgrade` | `apt upgrade` | Todo | |
 | `pala full-upgrade` | `apt full-upgrade` | Todo | |

@@ -185,6 +185,15 @@ fn print_transaction(tx: &Transaction) {
     println!();
 }
 
+fn confirm() -> bool {
+    use std::io::Write;
+    print!("{YELLOW}是否继续？[y/N] {RESET}");
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    let _ = std::io::stdin().read_line(&mut line);
+    matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
 fn cmd_install(prefix: &std::path::Path, packages: &[String]) -> i32 {
     let index = load_index(prefix);
     if index.is_empty() {
@@ -193,17 +202,42 @@ fn cmd_install(prefix: &std::path::Path, packages: &[String]) -> i32 {
     }
     let db = Database::load(&status_path(prefix)).unwrap_or_default();
     let solver = Solver::new(&index, db);
-    let mut exit = 0;
+    let mut transaction = Transaction::default();
     for package in packages {
         match solver.resolve_install(package) {
-            Ok(transaction) => print_transaction(&transaction),
+            Ok(mut resolved) => {
+                transaction.install.append(&mut resolved.install);
+                transaction.remove.append(&mut resolved.remove);
+            }
             Err(error) => {
                 eprintln!("{RED}{error}{RESET}");
-                exit = 1;
+                return 1;
             }
         }
     }
-    exit
+    print_transaction(&transaction);
+    if transaction.install.is_empty() && transaction.remove.is_empty() {
+        return 0;
+    }
+    if !confirm() {
+        println!("{YELLOW}已取消{RESET}");
+        return 0;
+    }
+    let base_url = load_sources(prefix)
+        .into_iter()
+        .find(|s| s.kind == repo::SourceKind::Deb)
+        .map(|s| s.url)
+        .unwrap_or_default();
+    match pala::transaction::install_transaction(&transaction, &index, &base_url, prefix) {
+        Ok(()) => {
+            println!("{GREEN}安装完成{RESET}");
+            0
+        }
+        Err(error) => {
+            eprintln!("{RED}{error}{RESET}");
+            1
+        }
+    }
 }
 
 fn usage() {

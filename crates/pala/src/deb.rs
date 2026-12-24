@@ -137,11 +137,12 @@ fn extract_control(control_tar: &[u8]) -> Result<PackageRecord, DebError> {
 }
 
 /// Extract the `data.tar.*` member into `dest`.
+/// Extract the `data.tar.*` member into `dest`, returning the relative paths.
 pub fn extract_data(
     data: &[u8],
     compression: Compression,
     dest: &std::path::Path,
-) -> Result<(), DebError> {
+) -> Result<Vec<String>, DebError> {
     let tar_bytes = decompress(data, compression).map_err(DebError::Io)?;
     unpack::extract(&tar_bytes, dest).map_err(|e| DebError::Io(e.to_string()))
 }
