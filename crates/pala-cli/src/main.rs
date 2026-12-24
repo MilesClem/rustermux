@@ -347,6 +347,45 @@ fn cmd_autoremove(prefix: &std::path::Path) -> i32 {
     0
 }
 
+fn cmd_print_arch() -> i32 {
+    println!("aarch64");
+    0
+}
+
+fn cmd_compare_versions(args: &[String]) -> i32 {
+    // dpkg --compare-versions <a> <op> <b>; exit 0 when true.
+    if args.len() < 3 {
+        eprintln!("用法: pala compare-versions <a> <op> <b>");
+        return 2;
+    }
+    let Ok(a) = pala::version::Version::parse(&args[0]) else {
+        return 2;
+    };
+    let Ok(b) = pala::version::Version::parse(&args[2]) else {
+        return 2;
+    };
+    let ok = match args[1].as_str() {
+        "<<" | "lt" => a.compare(&b).is_lt(),
+        "<=" | "le" => !a.compare(&b).is_gt(),
+        "=" | "eq" => a.compare(&b).is_eq(),
+        ">=" | "ge" => !a.compare(&b).is_lt(),
+        ">>" | "gt" => a.compare(&b).is_gt(),
+        _ => return 2,
+    };
+    if ok { 0 } else { 1 }
+}
+
+fn cmd_query(prefix: &std::path::Path, name: &str) -> i32 {
+    let db = Database::load(&status_path(prefix)).unwrap_or_default();
+    match db.package(name) {
+        Some(package) => {
+            println!("{} {}", package.name, package.version.upstream);
+            0
+        }
+        None => 1,
+    }
+}
+
 fn cmd_clean(prefix: &std::path::Path) -> i32 {
     let cache = prefix.join("var/lib/pala");
     match std::fs::remove_dir_all(&cache) {
@@ -363,6 +402,30 @@ fn cmd_clean(prefix: &std::path::Path) -> i32 {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // Multi-call dispatch: dpkg-query/dpkg-divert/update-alternatives symlink here.
+    if let Some(argv0) = std::env::args_os().next() {
+        let name = std::path::Path::new(&argv0)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if let Some(command) = args.get(1).map(String::as_str) {
+            let prefix = prefix();
+            let code = match (name.as_str(), command) {
+                ("dpkg-query", "-W") | ("dpkg-query", "--show") => {
+                    let db = Database::load(&status_path(&prefix)).unwrap_or_default();
+                    for package in db.iter() {
+                        println!("{}\t{}", package.name, package.version.upstream);
+                    }
+                    0
+                }
+                _ => 127,
+            };
+            if code != 127 {
+                std::process::exit(code);
+            }
+        }
+    }
+
     let command = args.get(1).map(String::as_str);
     let prefix = prefix();
     let exit = match command {
@@ -375,6 +438,9 @@ fn main() {
         Some("upgrade") => cmd_upgrade(&prefix),
         Some("autoremove") => cmd_autoremove(&prefix),
         Some("clean") => cmd_clean(&prefix),
+        Some("print-arch") | Some("print-architecture") => cmd_print_arch(),
+        Some("compare-versions") => cmd_compare_versions(&args[2..]),
+        Some("query") => cmd_query(&prefix, args.get(2).map(String::as_str).unwrap_or("")),
         _ => {
             usage();
             0

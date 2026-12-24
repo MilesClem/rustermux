@@ -61,6 +61,10 @@ public final class TermuxApiCommands {
             installScript(context, "shell/termux-reload-settings", new File(bin, "termux-reload-settings"));
             installLauncher(nativeClient, launcher);
             installPala(new File(context.getApplicationInfo().nativeLibraryDir, "libpala.so"), new File(bin, "pala"));
+            // dpkg-compatible entry points dispatch through pala.
+            for (String tool : new String[]{"dpkg", "dpkg-query", "dpkg-divert", "update-alternatives"}) {
+                installSymlink(new File("pala"), new File(bin, tool));
+            }
             try (InputStream fingerprints = context.getAssets().open(ASSET_PATH + "/retired-wrappers.sha256")) {
                 removeRetiredWrappers(root.toPath(), fingerprints);
             }
@@ -148,8 +152,7 @@ public final class TermuxApiCommands {
         }
     }
 
-    private static void installPala(File client, File destination) throws IOException, ErrnoException {
-        if (!client.canExecute()) {
+    private static void installPala(File client, File destination) throws IOException, ErrnoException {        if (!client.canExecute()) {
             throw new IOException("APK pala executable is missing or inaccessible: " + client);
         }
         File temporary = File.createTempFile("pala", ".tmp", destination.getParentFile());
@@ -164,6 +167,17 @@ public final class TermuxApiCommands {
             }
             Os.chmod(temporary.getAbsolutePath(), 0700);
             Os.rename(temporary.getAbsolutePath(), destination.getAbsolutePath());
+        } finally {
+            temporary.delete();
+        }
+    }
+
+    private static void installSymlink(File target, File link) throws IOException, ErrnoException {
+        File temporary = File.createTempFile("pala-link", ".tmp", link.getParentFile());
+        try {
+            if (!temporary.delete()) throw new IOException("Could not replace " + temporary);
+            Os.symlink(target.getPath(), temporary.getAbsolutePath());
+            Os.rename(temporary.getAbsolutePath(), link.getAbsolutePath());
         } finally {
             temporary.delete();
         }

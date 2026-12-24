@@ -46,6 +46,28 @@ REMOVE = [
     "libexec/inetd",
     "libexec/tftpd",
     "libexec/rmt",
+    # apt and dpkg are replaced by pala.
+    "bin/apt",
+    "bin/apt-get",
+    "bin/apt-cache",
+    "bin/apt-config",
+    "bin/apt-mark",
+    "bin/apt-key",
+    "bin/dpkg",
+    "bin/dpkg-query",
+    "bin/dpkg-deb",
+    "bin/dpkg-split",
+    "bin/dpkg-trigger",
+    "bin/dpkg-divert",
+    "bin/dpkg-realpath",
+    "bin/dpkg-fsys-usrunmess",
+    "bin/dpkg-buildapi",
+    "bin/dpkg-buildtree",
+    "lib/libapt-pkg.so",
+    "lib/libapt-private.so",
+    "lib/apt/",
+    "etc/apt/",
+    "share/termux-keyring/",
 ]
 
 
@@ -172,6 +194,11 @@ def transform(in_zip: Path, out_zip: Path) -> dict:
             data = src.read(info.filename)
             if name == "SYMLINKS.txt" or (not is_binary(data) and data[:4] != b"\x7fELF"):
                 updated = data.replace(OLD_PREFIX, NEW_PREFIX)
+                # The second stage no longer depends on dpkg --version.
+                updated = updated.replace(
+                    b'dpkg_version=$(dpkg --version | head -n 1 | sed -E \'s/.*version ([^ ]+) .*/\\1/\')',
+                    b'dpkg_version="1.22.6-pala"',
+                )
                 if updated != data:
                     patched_text += 1
                     data = updated

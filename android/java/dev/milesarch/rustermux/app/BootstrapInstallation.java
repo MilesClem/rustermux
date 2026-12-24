@@ -65,7 +65,7 @@ final class BootstrapInstallation {
 
     private static boolean isInitialized(Path prefix) throws IOException {
         Path status = prefix.resolve("var/lib/dpkg/status");
-        if (!Files.isRegularFile(status) || Files.size(status) == 0 || !isExecutable(prefix.resolve("bin/dpkg"))) {
+        if (!Files.isRegularFile(status) || Files.size(status) == 0) {
             return false;
         }
         for (String shell : TermuxShellEnvironment.LOGIN_SHELL_BINARIES) {

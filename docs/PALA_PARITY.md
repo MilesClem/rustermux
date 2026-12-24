@@ -70,7 +70,21 @@ remove them. Status: Done / Partial / Todo.
 | `pala autoremove` | `apt autoremove` | Done | removes automatic packages with no reverse deps |
 | `pala clean` / `autoclean` | `apt clean`/`autoclean` | Partial | `clean` removes the index cache |
 
-## Cut-over gate
+## Cut-over status
+
+`apt`/`dpkg` are **removed from the bootstrap** (see `scripts/trim_bootstrap.py`).
+`pala` ships in the APK as `libpala.so` and is published to `$PREFIX/bin/pala`
+with `dpkg`/`dpkg-query`/`dpkg-divert`/`update-alternatives` entry points
+symlinked to it. The remaining gaps below are tracked for device verification.
+
+## Remaining gaps
+
+- `update-alternatives` implementation (many `postinst` scripts call it)
+- `dpkg-divert` implementation
+- GPG signature verification for `InRelease`/`Release.gpg`
+- device verification of the full install/upgrade/remove cycle
+
+## Cut-over gate (historical)
 
 `apt`/`dpkg` may be removed from the bootstrap only after:
 

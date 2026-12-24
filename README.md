@@ -10,6 +10,11 @@ This development build (`0.1.0-alpha`) has no launcher entry or interactive term
 
 Rust handles TOML v1 configuration and the authenticated Activity Manager Unix socket. The in-process session backend supports Userland and Android Native Shell launches. Root sessions, clipboard writes initiated by the terminal, and inbound shares that require confirmation await a trusted frontend. The project keeps its configuration keys, Gruvbox palettes, and licensed fonts for that frontend.
 
+`pala` (crates/pala + crates/pala-cli) is the Rust package manager that
+replaces `apt`/`dpkg`; it ships in the APK and is installed to
+`$PREFIX/bin/pala`. See [docs/PALA.md](docs/PALA.md) and
+[docs/PALA_PARITY.md](docs/PALA_PARITY.md).
+
 The package rename from `com.termux` to `dev.milesarch.rustermux` changes the app data directory to `/data/data/dev.milesarch.rustermux/files/usr`. The embedded upstream Termux bootstrap binaries still hardcode the old `/data/data/com.termux/files/usr` prefix, so the package-managed userland does not run until that bootstrap is replaced.
 
 ## Build
