@@ -71,6 +71,7 @@ paths must stay covered by the host validation test.
 | Area | Level | Evidence |
 | --- | --- | --- |
 | Rust VT core, font shaping, MSDF edge coloring | host-tested | `cargo test -p rustermux-terminal -p rustermux-fonts` |
-| Shader build + `spirv-val` | compiled | `app/build.rs` requires `glslc` and `spirv-val` for Android builds |
-| Vulkan device/surface/sync code | compiled and packaged | Android build; host `sdf-validation` runs only where a Vulkan 1.3 driver (lavapipe) and X11 are available |
-| Device validation (Vulkan 1.1 and 1.3) | not run yet | requires an Android 14+ device |
+| Theme model, ANSI mapping | host-tested | `cargo test -p rustermux` (7 tests, plus 6 more with `--features sdf-validation`) |
+| Shader build + `spirv-val` | compiled | `app/build.rs` compiles `android/shaders` to SPIR-V 1.3 with `glslc` and validates each module; the same path runs for Android and for `--features sdf-validation` on Linux |
+| Graphics context/surface/frame/pipeline/gui/terminal | compiled and packaged | `scripts/build-apk.sh debug` links all modules into `librustermux.so`; the host `sdf-validation` presentation tests are `#[ignore]` and need X11, lavapipe and Khronos validation |
+| Device validation (Vulkan 1.1 and 1.3) | not run yet | requires an Android 14+ device; no `android_main` entry yet (Phase 3) |

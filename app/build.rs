@@ -36,16 +36,22 @@ fn main() {
         println!("cargo:rerun-if-changed=src/{source}");
     }
 
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("android") {
-        return;
-    }
-
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let root = manifest_dir
         .parent()
         .expect("app crate lives in the workspace")
         .to_path_buf();
     let android = root.join("android");
+    let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+
+    if target_os != "android" {
+        // Host tests of the graphics stack compile the same SPIR-V for lavapipe.
+        if target_os == "linux" && env::var_os("CARGO_FEATURE_SDF_VALIDATION").is_some() {
+            compile_shaders(&android, &None);
+        }
+        return;
+    }
+
     let cpp = android.join("cpp");
     let output = manifest_dir.join("native-libs").join(ABI);
 
@@ -118,7 +124,7 @@ fn main() {
 fn compile_shaders(android: &Path, ndk: &Option<PathBuf>) {
     println!("cargo:rerun-if-env-changed=RUSTERMUX_GLSLC");
     println!("cargo:rerun-if-env-changed=RUSTERMUX_SPIRV_VAL");
-    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("shaders");
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     std::fs::create_dir_all(&out).unwrap();
     let (default_glslc, default_val) = ndk
         .as_ref()
