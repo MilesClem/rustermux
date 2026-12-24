@@ -127,6 +127,7 @@ FONT_DIRECTORY = "assets/appearance/fonts/"
 FONT_HASHES = {
     "HackNerdFontMono-Regular.ttf": "e5aeb58577a8acf2b42083e4a07ce48bd53116fdd868636403cadb5b547351be",
     "JetBrains-Mono.ttf": "3c5fb9d71ef1e2363ba27503f0b80907b34138c31a09c99cb5355171c62bc810",
+    "JetBrainsMonoNLNerdFontMono-Regular.ttf": "d9a80146bbf2ff23b187316a3e82ee2a2ceab8220267fe09ac150ca46ab2c3bd",
 }
 PALETTE_DIRECTORY = "assets/rustermux/palettes/"
 PALETTE_FILES = {
