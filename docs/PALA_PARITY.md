@@ -1,0 +1,84 @@
+# pala ↔ apt/dpkg parity checklist
+
+`pala` replaces `apt` (the frontend and `libapt-pkg` resolver) and `dpkg` (the
+unpacker and package database). `apt`/`dpkg` stay in the bootstrap until every
+item below that Rustermux needs is **Done** and verified; only then do we
+remove them. Status: Done / Partial / Todo.
+
+## Repository management
+
+| Capability | apt equivalent | Status | Notes |
+| --- | --- | --- | --- |
+| `sources.list` parsing | `apt-get update` sources | Todo | parse `deb <url> <suite> <component...>` |
+| `Release` checksum list | `apt` verifies `Release` | Done | `repo::parse_release` |
+| `Packages` index (plain) | `apt` reads `Packages` | Done | `repo::parse_packages` + `deb822` |
+| `Packages.gz` | gzip index | Partial | `deb::decompress` supports gz; no downloader yet |
+| `Packages.bz2` | bzip2 index | Todo | optional |
+| `Packages.xz`/`.lz4`/`.zst` | compressed index | Partial | xz done; lz4/zst not linked |
+| `InRelease`/`Release.gpg` signature | GnuPG verify | Todo | reuse `termux-keyring` |
+| Mirror selection | `termux-change-repo` | Todo | removed with `pkg`; pala reads `sources.list` directly |
+
+## Package parsing
+
+| Capability | apt/dpkg equivalent | Status | Notes |
+| --- | --- | --- | --- |
+| `.deb` ar container | `dpkg-deb` | Done | `ar::parse` |
+| `control.tar.*` | `dpkg-deb -e` | Done | `deb::parse` (xz/gz) |
+| `data.tar.*` | `dpkg-deb -x` | Done | `deb::extract_data` (xz/gz) |
+| Debian version compare | `dpkg --compare-versions` | Done | `version::Version` |
+| Dependency relation parsing | `libapt-pkg` | Done | `dependency::parse_list` |
+| `Provides`/`Conflicts`/`Replaces`/`Breaks` | `libapt-pkg` | Partial | parsed; solver not wired |
+| Multi-Arch qualifiers (`:any`/`:native`) | `libapt-pkg` | Partial | parsed; not enforced |
+| Architecture qualifiers (`[amd64]`/`<!nocheck>`) | `libapt-pkg` | Partial | build profiles not applied |
+
+## Local database
+
+| Capability | dpkg equivalent | Status | Notes |
+| --- | --- | --- | --- |
+| Package state file | `var/lib/dpkg/status` | Todo | deb822 format already parsable |
+| Installed file metadata | `var/lib/dpkg/info/*.md5sums`, `.list` | Todo | needed for `dpkg -V` and removal |
+| Conffiles | `dpkg` conffile handling | Todo | preserve user edits on upgrade |
+| Alternatives | `update-alternatives` | Todo | `libalternatives`/`etc/alternatives` |
+
+## Transactions
+
+| Capability | apt/dpkg equivalent | Status | Notes |
+| --- | --- | --- | --- |
+| Download + verify `.deb` (SHA256) | `apt` acquire | Partial | `repo::sha256` done; downloader Todo |
+| Dependency resolution (install) | `libapt-pkg` solver | Todo | `dependency` primitives ready |
+| Dependency resolution (remove/upgrade) | `libapt-pkg` solver | Todo | |
+| Unpack `data.tar.*` | `dpkg --unpack` | Done | `unpack::extract` with prefix re-root |
+| Staged install + rename rollback | `dpkg` atomic install | Todo | mirror `BootstrapInstallation` |
+| Maintainer scripts order | `preinst/postinst/prerm/postrm` | Todo | |
+| Triggers | `dpkg-trigger` | Todo | |
+| Locking | `/var/lib/dpkg/lock` | Todo | |
+| `--configure -a` recovery | `dpkg --configure -a` | Todo | |
+| `--fix-broken` | `apt --fix-broken` | Todo | |
+
+## Frontend (nala-style)
+
+| Command | apt equivalent | Status | Notes |
+| --- | --- | --- | --- |
+| `pala update` | `apt update` | Todo | |
+| `pala search` | `apt-cache search` | Todo | |
+| `pala show` | `apt-cache show` | Todo | |
+| `pala install` | `apt install` | Todo | grouped transaction preview |
+| `pala remove` / `purge` | `apt remove`/`purge` | Todo | |
+| `pala upgrade` | `apt upgrade` | Todo | |
+| `pala full-upgrade` | `apt full-upgrade` | Todo | |
+| `pala list` | `apt list` | Todo | |
+| `pala autoremove` | `apt autoremove` | Todo | |
+| `pala clean` / `autoclean` | `apt clean`/`autoclean` | Todo | |
+
+## Cut-over gate
+
+`apt`/`dpkg` may be removed from the bootstrap only after:
+
+- [ ] a fresh install of every `Essential: yes` package succeeds with `pala`
+      (bootstrap parity), including maintainer scripts;
+- [ ] `pala upgrade` reproduces `apt upgrade` on a populated prefix;
+- [ ] `pala remove`/`purge` cleans files and the database like `dpkg -r/-P`;
+- [ ] conffiles are preserved across upgrades;
+- [ ] `var/lib/dpkg/status` stays readable by external tooling during the
+      transition (it is the deb822 format);
+- [ ] the nala-style frontend covers the command surface above.

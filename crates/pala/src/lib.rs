@@ -5,6 +5,10 @@
 //! lives in `app/src/bin`.
 
 pub mod ar;
+pub mod control;
+pub mod deb;
 pub mod deb822;
 pub mod dependency;
+pub mod repo;
+pub mod unpack;
 pub mod version;
