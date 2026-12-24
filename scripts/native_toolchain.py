@@ -2,6 +2,7 @@
 """Read and cross-check the pinned Android, manifest, and Rust build contract."""
 
 import argparse
+import json
 import tomllib
 from pathlib import Path
 from xml.etree import ElementTree
@@ -25,6 +26,8 @@ def android_toolchain():
     # app only installs on Android 14+.
     if max(pins["min_sdk"], pins["target_sdk"]) > pins["compile_sdk"]:
         raise SystemExit("Android SDK pins must not exceed compile_sdk")
+    if pins["ndk_compat_sdk"] > pins["compile_sdk"]:
+        raise SystemExit("ndk_compat_sdk must not exceed compile_sdk")
 
     with (ROOT / "app" / "Cargo.toml").open("rb") as app_file:
         package = tomllib.load(app_file)["package"]
@@ -56,6 +59,26 @@ def android_toolchain():
     return dict(pins, version_code=manifest.get(f"{{{ANDROID}}}versionCode"))
 
 
+def check_installed(ndk_dir, platforms_dir):
+    """cargo-apk2 rejects the SDK when no installed platform fits the NDK range."""
+    try:
+        ndk_range = json.loads((ndk_dir / "meta" / "platforms.json").read_text())
+    except (OSError, ValueError):
+        return
+    lowest, highest = ndk_range["min"], ndk_range["max"]
+    installed = sorted(
+        int(entry.name.removeprefix("android-").split(".")[0])
+        for entry in platforms_dir.glob("android-*")
+        if entry.name.removeprefix("android-").split(".")[0].isdigit()
+    )
+    if not any(lowest <= level <= highest for level in installed):
+        raise SystemExit(
+            f"None of the installed Android platforms {installed} are within the API range "
+            f"{lowest}..={highest} supported by {ndk_dir}. Install "
+            f"\"platforms;android-{highest}\" (ndk_compat_sdk)."
+        )
+
+
 def main():
     pins = android_toolchain()
     with (ROOT / "rust-toolchain.toml").open("rb") as pin_file:
@@ -65,8 +88,13 @@ def main():
     if pins["rust_channel"] != pins["rust_version"]:
         raise SystemExit("rust-toolchain.toml channel disagrees with workspace rust-version")
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ndk-dir", type=Path, help="check installed SDK platforms against this NDK")
+    parser.add_argument("--platforms-dir", type=Path, default=Path(), help="Android SDK platforms directory")
     parser.add_argument("pin", choices=sorted(pins), nargs="+")
-    selected = [str(pins[key]) for key in parser.parse_args().pin]
+    args = parser.parse_args()
+    if args.ndk_dir:
+        check_installed(args.ndk_dir, args.platforms_dir)
+    selected = [str(pins[key]) for key in args.pin]
     if any(not value or len(value.split()) != 1 for value in selected):
         parser.error("toolchain pins must be single words")
     print(*selected)

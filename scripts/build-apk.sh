@@ -43,6 +43,8 @@ if [ -n "$installed_ndk" ] && [ "$installed_ndk" != "$ndk_version" ]; then
 fi
 export ANDROID_NDK_HOME ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
 echo "Using Android NDK $ndk_version at $ANDROID_NDK_HOME"
+python3 scripts/native_toolchain.py --ndk-dir "$ANDROID_NDK_HOME" \
+    --platforms-dir "$ANDROID_HOME/platforms" build_tools >/dev/null
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/build-tools/$build_tools:$PATH"
 
 case "${1:-debug}" in

@@ -1,5 +1,9 @@
 # Android build pins for the cargo-apk2 single-build pipeline.
 compile_sdk = 36
+# cargo-apk2 validates the installed platforms against the NDK's supported API
+# range (NDK r28c: 21..=35), so one platform inside that range must be present
+# next to the compile SDK platform used for android.jar.
+ndk_compat_sdk = 35
 build_tools = "36.1.0"
 ndk = "28.2.13676358"
 native_api = 34
